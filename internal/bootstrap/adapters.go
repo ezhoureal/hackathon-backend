@@ -13,7 +13,9 @@ import (
 	"hackathon-backend/app/backtest"
 	"hackathon-backend/app/condition"
 	"hackathon-backend/app/daily"
+	"hackathon-backend/app/engine"
 	"hackathon-backend/app/marketdata"
+	"hackathon-backend/app/news"
 	"hackathon-backend/app/rule"
 	"hackathon-backend/internal/store"
 )
@@ -32,6 +34,13 @@ func (validator) Validate(raw json.RawMessage, symbols []string) (rule.RuleMeta,
 		for i, s := range symbols {
 			if strings.HasPrefix(s, evalPrefix) {
 				return rule.RuleMeta{}, fmt.Errorf("symbols[%d]: %q is an EVAL: symbol, which has no daily data; daily rules (1day indicators or field operands) need a real symbol such as AAPL or EUR/USD", i, s)
+			}
+		}
+	}
+	if deps.News() {
+		for i, s := range symbols {
+			if strings.HasPrefix(s, evalPrefix) {
+				return rule.RuleMeta{}, fmt.Errorf("symbols[%d]: %q is an EVAL: symbol, which has no press releases; news rules need a real symbol such as AAPL", i, s)
 			}
 		}
 	}
@@ -114,4 +123,25 @@ func (c cacheStore) SaveCache(ctx context.Context, e marketdata.CacheEntry) erro
 	return c.w.Submit(ctx, store.WriteOp{Cache: []store.CacheRow{{
 		Endpoint: e.Endpoint, Symbol: e.Symbol, Params: e.Params, FetchedAt: e.FetchedAt, Body: e.Body,
 	}}})
+}
+
+// ruleRouter implements rule.Engine by routing news rules to news.Worker and all other
+// rules to engine.Engine (ruling L5).
+type ruleRouter struct {
+	eng  *engine.Engine
+	news *news.Worker
+}
+
+func (rr ruleRouter) AddRule(ctx context.Context, r rule.Rule) error {
+	if r.Kind == "news" {
+		return rr.news.AddRule(ctx, r)
+	}
+	return rr.eng.AddRule(ctx, r)
+}
+
+func (rr ruleRouter) RemoveRule(ctx context.Context, ruleID string) error {
+	if err := rr.news.RemoveRule(ctx, ruleID); err != nil {
+		return err
+	}
+	return rr.eng.RemoveRule(ctx, ruleID)
 }

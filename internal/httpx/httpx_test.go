@@ -188,7 +188,7 @@ func TestOpenAPI(t *testing.T) {
 		t.Error("placeholder Condition schema missing")
 	}
 
-	patched, err := OpenAPI(json.RawMessage(`{"description":"generated"}`))
+	patched, err := OpenAPI(json.RawMessage(`{"description":"generated","oneOf":[{"$ref":"#"},{"$ref":"#/$defs/operand"}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,6 +197,13 @@ func TestOpenAPI(t *testing.T) {
 	}
 	if doc.Components.Schemas["Condition"]["description"] != "generated" {
 		t.Errorf("Condition not replaced: %v", doc.Components.Schemas["Condition"])
+	}
+	oneOf := doc.Components.Schemas["Condition"]["oneOf"].([]any)
+	if oneOf[0].(map[string]any)["$ref"] != "#/components/schemas/Condition" {
+		t.Errorf("root $ref not rewritten: %v", oneOf[0])
+	}
+	if oneOf[1].(map[string]any)["$ref"] != "#/components/schemas/Condition/$defs/operand" {
+		t.Errorf("$defs $ref not rewritten: %v", oneOf[1])
 	}
 
 	r := NewRouter(quiet)

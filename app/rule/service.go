@@ -55,7 +55,7 @@ func (s *Service) Create(ctx context.Context, userID string, req CreateRequest) 
 	}
 	cond := bytes.TrimSpace(req.Condition)
 	if len(cond) == 0 || bytes.Equal(cond, []byte("null")) {
-		return Rule{}, invalid(`condition: missing; send {"all": [...]}, {"any": [...]} or {"left": ..., "op": ..., "right": ...}`)
+		return Rule{}, invalid(`condition: missing; send {"all": [...]}, {"any": [...]}, {"news": {}} or {"left": ..., "op": ..., "right": ...}`)
 	}
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, cond); err != nil {

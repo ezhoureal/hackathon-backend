@@ -60,6 +60,7 @@ func JSONSchema() json.RawMessage {
 		"oneOf": []any{
 			map[string]any{"type": "object", "required": []string{"all"}, "properties": map[string]any{"all": map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"$ref": "#"}}}, "additionalProperties": false},
 			map[string]any{"type": "object", "required": []string{"any"}, "properties": map[string]any{"any": map[string]any{"type": "array", "minItems": 1, "items": map[string]any{"$ref": "#"}}}, "additionalProperties": false},
+			map[string]any{"type": "object", "required": []string{"news"}, "properties": map[string]any{"news": map[string]any{"type": "object", "maxProperties": 0, "description": "Fires once per fresh press release for each subscribed symbol (cannot be combined with all, any, or comparisons)"}}, "additionalProperties": false},
 			map[string]any{"type": "object", "required": []string{"left", "op", "right"}, "additionalProperties": false,
 				"properties": map[string]any{
 					"left":  map[string]any{"$ref": "#/$defs/operand"},

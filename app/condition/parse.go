@@ -50,7 +50,7 @@ type parser struct {
 	deps  *depsBuilder
 }
 
-var nodeKeys = map[string]bool{"all": true, "any": true, "left": true, "op": true, "right": true}
+var nodeKeys = map[string]bool{"all": true, "any": true, "news": true, "left": true, "op": true, "right": true}
 
 func (p *parser) node(v any, path string, depth int) (node, error) {
 	p.nodes++
@@ -63,16 +63,26 @@ func (p *parser) node(v any, path string, depth int) (node, error) {
 	}
 	for _, k := range sortedKeys(m) {
 		if !nodeKeys[k] {
-			return nil, invalid(path+"."+k, "unknown key; allowed: all, any, left, op, right")
+			return nil, invalid(path+"."+k, "unknown key; allowed: all, any, news, left, op, right")
 		}
 	}
 	_, hasAll := m["all"]
 	_, hasAny := m["any"]
+	_, hasNews := m["news"]
 	_, hasL := m["left"]
 	_, hasOp := m["op"]
 	_, hasR := m["right"]
 	isCmp := hasL || hasOp || hasR
 	switch {
+	case hasNews && (depth > 1 || hasAll || hasAny || isCmp):
+		return nil, invalid(path, `"news" cannot be combined with all, any, or comparisons`)
+	case hasNews:
+		newsObj, ok := m["news"].(map[string]any)
+		if !ok || len(newsObj) != 0 {
+			return nil, invalid(path+".news", "must be an empty object {}")
+		}
+		p.deps.news = true
+		return newsNode{}, nil
 	case hasAll && hasAny, (hasAll || hasAny) && isCmp:
 		return nil, invalid(path, `a node is either "all", "any" or a comparison {"left","op","right"}, not several`)
 	case hasAll || hasAny:

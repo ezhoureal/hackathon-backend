@@ -201,3 +201,30 @@ func TestJSONSchemaListsRegistries(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestParseNews(t *testing.T) {
+	cond, d, err := Parse(json.RawMessage(`{"news":{}}`))
+	if err != nil {
+		t.Fatalf("Parse news: %v", err)
+	}
+	if d.Mode != ModeNews || !d.News() || d.Daily() || d.Kind() != "news" || d.Backtestable() {
+		t.Fatalf("unexpected deps: %+v", d)
+	}
+	if !reflect.DeepEqual(d.Endpoints, []string{"press_releases"}) {
+		t.Fatalf("Endpoints = %v", d.Endpoints)
+	}
+	if got := cond.Eval(nil, nil, nil, "AAPL"); got != False {
+		t.Fatalf("Eval = %v, want False", got)
+	}
+
+	for _, bad := range []string{
+		`{"news": true}`,
+		`{"news": {"foo": 1}}`,
+		`{"all": [{"news": {}}]}`,
+		`{"news": {}, "all": [{"left":{"price":{}},"op":"gt","right":{"value":1}}]}`,
+	} {
+		if _, _, err := Parse(json.RawMessage(bad)); err == nil {
+			t.Errorf("expected error for %s", bad)
+		}
+	}
+}

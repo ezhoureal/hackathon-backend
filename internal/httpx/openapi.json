@@ -197,7 +197,7 @@
           "rule_id": { "type": "string" },
           "name": { "type": "string" },
           "symbols": { "type": "array", "items": { "type": "string" } },
-          "kind": { "type": "string", "description": "How the rule is evaluated, e.g. stream or daily" },
+          "kind": { "type": "string", "description": "How the rule is evaluated, e.g. stream, daily, or news" },
           "condition": { "$ref": "#/components/schemas/Condition" },
           "created_at": { "type": "string", "format": "date-time" }
         }

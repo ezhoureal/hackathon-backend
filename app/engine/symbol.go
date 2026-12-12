@@ -77,7 +77,7 @@ func newRuleEntry(r rule.Rule) (*ruleEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	if deps.Daily() {
+	if deps.Daily() || deps.News() {
 		return nil, nil
 	}
 	for _, s := range deps.Indicators {

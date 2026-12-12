@@ -20,7 +20,7 @@ const DailyDepth = 500
 
 // UncachedEndpoints are per-symbol endpoints served fresh on every call (singleflight only).
 // Every other endpoint is treated as fundamentals: cached ≤ 24 h per (endpoint, symbol).
-var UncachedEndpoints = map[string]bool{"news": true, "price": true, "api_usage": true}
+var UncachedEndpoints = map[string]bool{"news": true, "press_releases": true, "price": true, "api_usage": true}
 
 // Config configures the REST side of the package.
 type Config struct {

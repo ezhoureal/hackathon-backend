@@ -18,6 +18,11 @@ type node interface {
 
 type root struct{ n node }
 
+type newsNode struct{}
+
+func (newsNode) eval(_, _ *Snapshot, _ FieldSource, _ string) Tri                   { return False }
+func (newsNode) collect(_ *Snapshot, _ FieldSource, _ string, _ map[string]float64) {}
+
 func (r root) Eval(prev, cur *Snapshot, f FieldSource, sym string) Tri {
 	return r.n.eval(prev, cur, f, sym)
 }
