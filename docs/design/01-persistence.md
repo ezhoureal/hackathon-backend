@@ -1,7 +1,7 @@
 # 01 — Persistence, rule registration, alerts
 
 Packages: `internal/store`, `app/rule`, `app/alert` (+ proposed `internal/httpx`, see Conflicts).
-Binding inputs: `README.md`, `evals/`, `00-contracts.md` (D1–D13).
+Binding inputs: `docs/task.md`, `evals/`, `00-contracts.md` (D1–D13).
 
 > **Implemented (round 1).** Lead rulings L1, L4–L7, L9, L10 changed this design; section 0 lists the
 > deltas and wins over the sections below where they differ. Wiring is at the end (section 14).

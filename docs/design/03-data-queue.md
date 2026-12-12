@@ -1,6 +1,6 @@
 # 03 — Market data: REST credit queue, caches, WebSocket (`app/marketdata`)
 
-Status: design + implemented. Binding inputs: `README.md`, `evals/README.md`, `00-contracts.md` (D1–D13 and
+Status: design + implemented. Binding inputs: `docs/task.md`, `evals/README.md`, `00-contracts.md` (D1–D13 and
 lead rulings L1–L12), `01-persistence.md`, `02-calculation.md`, `05-engine.md` (C9). The contract file
 `app/marketdata/types.go` is unchanged.
 

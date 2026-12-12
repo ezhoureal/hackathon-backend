@@ -1,6 +1,6 @@
 # 05 — Stream engine core (`app/engine`)
 
-Status: **implemented (round 1)** in `app/engine`. Binding inputs: `README.md` (Eval ticks, levels 2–5),
+Status: **implemented (round 1)** in `app/engine`. Binding inputs: `docs/task.md` (Eval ticks, levels 2–5),
 `evals/`, `00-contracts.md` (D1–D13, rulings L1–L12). Everything here assumes **D1: one engine goroutine,
 no sharding**. The "As built" section below wins over later sections where they differ; Wiring is at the end.
 

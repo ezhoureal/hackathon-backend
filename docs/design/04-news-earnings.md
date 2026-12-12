@@ -1,7 +1,7 @@
 # 04 — News and Earnings
 
 Package: `app/news`.
-Binding inputs: `README.md` (levels 6, 8), `evals/`, `00-contracts.md` (D1–D13, L1–L12), `01-persistence.md`, `02-calculation.md`, `05-engine.md`.
+Binding inputs: `docs/task.md` (levels 6, 8), `evals/`, `00-contracts.md` (D1–D13, L1–L12), `01-persistence.md`, `02-calculation.md`, `05-engine.md`.
 
 ---
 
@@ -28,7 +28,7 @@ Binding inputs: `README.md` (levels 6, 8), `evals/`, `00-contracts.md` (D1–D13
 
 Twelve Data does **not** have a generic `/news` or `/market_news` endpoint. The closest official endpoint in Twelve Data's Fundamental Data API is **`/press_releases`** (`GET https://api.twelvedata.com/press_releases?symbol=<sym>`, available on Basic plan and above).
 
-- **Credit cost:** 1 credit per call (1 credit per symbol per poll, per `README.md`). `/last_change/press_releases` also costs 1 credit, so polling `/press_releases` directly avoids spending 2 credits.
+- **Credit cost:** 1 credit per call (1 credit per symbol per poll, per `docs/task.md`). `/last_change/press_releases` also costs 1 credit, so polling `/press_releases` directly avoids spending 2 credits.
 - **Response shape:**
   ```json
   {
@@ -61,7 +61,7 @@ Per ruling **L3**, earnings `field` rules (e.g. `earnings.earnings.0.surprise_pr
 
 1. **Freshness (≤ 1 day, D12):** `03` caches `/earnings` for ≤ 24 h (staggered by `hash(symbol)`) and persists it in `api_cache` so restarts cost 0 credits. `app/daily` refreshes `earnings` via `03` before running the cross-sectional pass.
 2. **Index `0` shift when a new report lands:** Because `/earnings` orders reports newest-first, `earnings.earnings.0.*` shifts from the previous quarter to the new quarter as soon as `/earnings` updates.
-   - `field` is "current value" (`README.md`, L3): both `prev` and `cur` in `app/daily` see the new index-`0` value.
+   - `field` is "current value" (`docs/task.md`, L3): both `prev` and `cur` in `app/daily` see the new index-`0` value.
    - A threshold rule (e.g. `surprise_prc > 5`) that was `false` under the old quarter and becomes `true` under the new quarter fires once (`false → true`). If it was already `true` and stays `true`, `was_true` remains `1` and it does not re-fire.
    - A gated crossing (e.g. F01: `surprise_prc < 5` AND `price crosses_below sma(20)`) evaluates the crossing on the last two closed daily bars with the current `field` value.
 3. **Missing path (F03, D4):** For ETFs, forex, or crypto without `/earnings` data, `03` returns `ErrNoData` → `FieldSource` returns `ok=false, ready=true` → comparison evaluates to `False` (never `Unknown`, never fires).

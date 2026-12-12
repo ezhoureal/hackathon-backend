@@ -1,6 +1,6 @@
 # 00 — Shared contracts (binding for all module designs)
 
-Source of truth for requirements: `README.md` (levels 1–9) and `evals/`. This file fixes the
+Source of truth for requirements: `docs/task.md` (levels 1–9) and `evals/`. This file fixes the
 decisions every module must assume, the package ownership, and the seams between modules.
 A module design that wants to break one of these must say so explicitly in its
 "Conflicts with contracts" section instead of silently diverging.

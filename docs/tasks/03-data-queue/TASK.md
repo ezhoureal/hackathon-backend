@@ -8,7 +8,7 @@ deliverable below.
 
 ## Context — read these first, in full
 
-1. `README.md` — the hackathon spec (Go alert engine, levels 1–9). Key facts: Twelve Data REST +
+1. `docs/task.md` — the hackathon spec (Go alert engine, levels 1–9). Key facts: Twelve Data REST +
    WebSocket, **610 credits per minute for the whole engine**, every REST call costs 1 credit
    (fundamentals included), on `429` the engine must wait for the next minute instead of retrying.
 2. `evals/README.md` — how daily backtests are graded (trading-day definitions per asset class).

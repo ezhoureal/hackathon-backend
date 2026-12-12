@@ -8,7 +8,7 @@ deliverable below.
 
 ## Context — read these first, in full
 
-1. `README.md` — the hackathon spec (Go alert engine), especially **level 8**: daily rules on
+1. `docs/task.md` — the hackathon spec (Go alert engine), especially **level 8**: daily rules on
    earnings through `field` (e.g. `earnings.earnings.0.surprise_prc`), and an alert when a symbol
    gets fresh news from the API; a news rule goes through the same rules API and **fires once per
    news item**. Every REST call costs 1 credit; 610 credits/min for the whole engine.

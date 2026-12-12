@@ -4,7 +4,7 @@ Packages: `app/condition`, `app/indicator`, `app/backtest`, `app/daily` (L3).
 
 > **Implemented.** Lead rulings L1–L12 override this doc; where the build differs from the text
 > below, the code and the "Implementation notes" section at the end win.
-Binding inputs: `README.md`, `evals/`, `00-contracts.md` (D1–D13). Where this doc refines a
+Binding inputs: `docs/task.md`, `evals/`, `00-contracts.md` (D1–D13). Where this doc refines a
 contract type it says so; where it disagrees it is listed in the last section.
 
 ---
