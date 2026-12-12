@@ -10,6 +10,10 @@ npm test
 npm run build   # type-checks, then writes dist/
 ```
 
+In production the engine serves the built app itself: after `npm run build`, `alertengine serve` serves
+`app/ui/dist` at `/` on the same origin as the API (flag `--ui-dir`, env `UI_DIR`). API paths keep their JSON
+responses; any other GET gets `index.html`.
+
 Set `ENGINE_URL` to use an engine elsewhere, for example `ENGINE_URL=https://engine.example.com npm run dev`.
 
 A new operand or operator is displayed by its API name until it gets a line in `src/describe.ts`.

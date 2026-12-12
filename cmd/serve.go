@@ -12,7 +12,7 @@ import (
 )
 
 func newServeCmd() *cobra.Command {
-	var addr, dbPath string
+	var addr, dbPath, uiDir string
 	c := &cobra.Command{
 		Use:   "serve",
 		Short: "Run the HTTP API, the stream engine and the background workers",
@@ -23,6 +23,7 @@ func newServeCmd() *cobra.Command {
 			return bootstrap.Run(ctx, bootstrap.Config{
 				Addr:          addr,
 				DBPath:        dbPath,
+				UIDir:         uiDir,
 				TwelveDataKey: os.Getenv("TWELVEDATA_API_KEY"),
 				Logger:        log,
 			})
@@ -30,5 +31,6 @@ func newServeCmd() *cobra.Command {
 	}
 	c.Flags().StringVar(&addr, "addr", envOr("ADDR", ":8080"), "HTTP listen address (env ADDR)")
 	c.Flags().StringVar(&dbPath, "db", envOr("DB_PATH", "engine.db"), "SQLite database path (env DB_PATH)")
+	c.Flags().StringVar(&uiDir, "ui-dir", envOr("UI_DIR", "app/ui/dist"), "built UI served at / (env UI_DIR; empty disables)")
 	return c
 }

@@ -25,6 +25,7 @@ import (
 type Config struct {
 	Addr          string
 	DBPath        string
+	UIDir         string // built UI (app/ui/dist) served at /; skipped if not built
 	TwelveDataKey string
 	Logger        *slog.Logger
 }
@@ -120,6 +121,11 @@ func Run(ctx context.Context, cfg Config) error {
 	alert.NewController(alertSvc, log).Register(router)
 	backtest.RegisterRoutes(router, btSvc)
 	engine.NewController(eng, log).Register(router)
+	if httpx.ServeUI(router, cfg.UIDir) {
+		log.Info("serving UI", "dir", cfg.UIDir)
+	} else if cfg.UIDir != "" {
+		log.Warn("UI not served: no index.html; run `npm ci && npm run build` in app/ui", "dir", cfg.UIDir)
+	}
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
