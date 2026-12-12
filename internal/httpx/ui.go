@@ -11,7 +11,7 @@ import (
 )
 
 // apiPrefixes are paths that always answer JSON, never the UI.
-var apiPrefixes = []string{"/users/", "/eval/", "/openapi.json"}
+var apiPrefixes = []string{"/users/", "/eval/", "/candles", "/openapi.json"}
 
 func isAPIPath(p string) bool {
 	for _, pre := range apiPrefixes {

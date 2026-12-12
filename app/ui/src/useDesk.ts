@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchRules, fetchSignals, type Rule, type Signal } from "./api";
+import { errorText, fetchRules, fetchSignals, type Rule, type Signal } from "./api";
 
 const SIGNALS_EVERY = 2_000;
 const RULES_EVERY = 10_000;
@@ -65,8 +65,7 @@ export function useDesk(user: string, windowMs: number | null): DeskState {
         await load();
       } catch (e) {
         if (abort.signal.aborted) return;
-        // fetch reports an unreachable server as a TypeError with a browser-specific message.
-        const error = e instanceof TypeError ? "Can't reach the engine" : (e as Error).message;
+        const error = errorText(e);
         setState((s) => ({ ...s, error }));
       } finally {
         running = false;

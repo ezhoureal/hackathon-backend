@@ -7,7 +7,11 @@
   },
   "paths": {
     "/users/{user_id}/rules": {
-      "parameters": [{ "$ref": "#/components/parameters/UserID" }],
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/UserID"
+        }
+      ],
       "post": {
         "operationId": "createRule",
         "summary": "Create a rule",
@@ -16,14 +20,38 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/CreateRuleRequest" },
+              "schema": {
+                "$ref": "#/components/schemas/CreateRuleRequest"
+              },
               "example": {
                 "name": "EUR/USD above 1.085 with low RSI",
-                "symbols": ["EUR/USD"],
+                "symbols": [
+                  "EUR/USD"
+                ],
                 "condition": {
                   "all": [
-                    { "left": { "price": {} }, "op": "crosses_above", "right": { "value": 1.085 } },
-                    { "left": { "indicator": { "name": "rsi", "interval": "5min", "time_period": 14 } }, "op": "lt", "right": { "value": 40 } }
+                    {
+                      "left": {
+                        "price": {}
+                      },
+                      "op": "crosses_above",
+                      "right": {
+                        "value": 1.085
+                      }
+                    },
+                    {
+                      "left": {
+                        "indicator": {
+                          "name": "rsi",
+                          "interval": "5min",
+                          "time_period": 14
+                        }
+                      },
+                      "op": "lt",
+                      "right": {
+                        "value": 40
+                      }
+                    }
                   ]
                 }
               }
@@ -31,8 +59,19 @@
           }
         },
         "responses": {
-          "201": { "description": "Created", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Rule" } } } },
-          "400": { "$ref": "#/components/responses/BadRequest" }
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Rule"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
         }
       },
       "get": {
@@ -41,13 +80,26 @@
         "responses": {
           "200": {
             "description": "Rules ([] for an unknown user)",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RuleList" } } }
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleList"
+                }
+              }
+            }
           }
         }
       }
     },
     "/users/{user_id}/rules/{rule_id}": {
-      "parameters": [{ "$ref": "#/components/parameters/UserID" }, { "$ref": "#/components/parameters/RuleID" }],
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/UserID"
+        },
+        {
+          "$ref": "#/components/parameters/RuleID"
+        }
+      ],
       "delete": {
         "operationId": "deleteRule",
         "summary": "Delete a rule",
@@ -59,34 +111,80 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "required": ["rule_id", "deleted"],
-                  "properties": { "rule_id": { "type": "string" }, "deleted": { "type": "boolean", "const": true } }
+                  "required": [
+                    "rule_id",
+                    "deleted"
+                  ],
+                  "properties": {
+                    "rule_id": {
+                      "type": "string"
+                    },
+                    "deleted": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  }
                 }
               }
             }
           },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/users/{user_id}/rules/{rule_id}/backtest": {
-      "parameters": [{ "$ref": "#/components/parameters/UserID" }, { "$ref": "#/components/parameters/RuleID" }],
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/UserID"
+        },
+        {
+          "$ref": "#/components/parameters/RuleID"
+        }
+      ],
       "get": {
         "operationId": "backtestRule",
         "summary": "What the rule would have fired over the last N trading days",
         "description": "Evaluates the rule on closed daily candles. A trading day is a day with a daily candle for that symbol. `field` operands use their current value for every day.",
         "parameters": [
-          { "name": "days", "in": "query", "schema": { "type": "integer", "minimum": 1, "default": 30 }, "description": "Number of trading days" }
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 30
+            },
+            "description": "Number of trading days"
+          }
         ],
         "responses": {
-          "200": { "description": "Firings, oldest first", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BacktestResult" } } } },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "404": { "$ref": "#/components/responses/NotFound" }
+          "200": {
+            "description": "Firings, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BacktestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
         }
       }
     },
     "/users/{user_id}/alerts": {
-      "parameters": [{ "$ref": "#/components/parameters/UserID" }],
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/UserID"
+        }
+      ],
       "get": {
         "operationId": "listAlerts",
         "summary": "Alerts detected at or after `since`, oldest first",
@@ -94,21 +192,46 @@
           {
             "name": "since",
             "in": "query",
-            "schema": { "type": "string" },
+            "schema": {
+              "type": "string"
+            },
             "description": "Inclusive lower bound on detected_at: RFC 3339 (2026-12-12T15:00:00Z), a date (2026-12-12), or unix seconds/milliseconds. Omit for all alerts.",
             "example": "2026-12-12T15:00:00Z"
           },
-          { "name": "rule_id", "in": "query", "schema": { "type": "string" }, "description": "Only alerts of this rule" },
+          {
+            "name": "rule_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only alerts of this rule"
+          },
           {
             "name": "limit",
             "in": "query",
-            "schema": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 1000 },
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1000
+            },
             "description": "Max alerts returned. To page, pass the last detected_at as since and skip alert_ids already seen."
           }
         ],
         "responses": {
-          "200": { "description": "Alerts ([] if none)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AlertList" } } } },
-          "400": { "$ref": "#/components/responses/BadRequest" }
+          "200": {
+            "description": "Alerts ([] if none)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
         }
       }
     },
@@ -121,11 +244,21 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/EvalTicksRequest" },
+              "schema": {
+                "$ref": "#/components/schemas/EvalTicksRequest"
+              },
               "example": {
                 "ticks": [
-                  { "symbol": "EVAL:A", "price": 1.0849, "timestamp": "2026-12-12T15:00:00.120Z" },
-                  { "symbol": "EVAL:A", "price": 1.0852, "timestamp": "2026-12-12T15:00:00.480Z" }
+                  {
+                    "symbol": "EVAL:A",
+                    "price": 1.0849,
+                    "timestamp": "2026-12-12T15:00:00.120Z"
+                  },
+                  {
+                    "symbol": "EVAL:A",
+                    "price": 1.0852,
+                    "timestamp": "2026-12-12T15:00:00.480Z"
+                  }
                 ]
               }
             }
@@ -136,11 +269,23 @@
             "description": "All ticks applied",
             "content": {
               "application/json": {
-                "schema": { "type": "object", "required": ["accepted"], "properties": { "accepted": { "type": "integer" } } }
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "accepted"
+                  ],
+                  "properties": {
+                    "accepted": {
+                      "type": "integer"
+                    }
+                  }
+                }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
         }
       }
     },
@@ -148,89 +293,354 @@
       "get": {
         "operationId": "openapi",
         "summary": "This document",
-        "responses": { "200": { "description": "OpenAPI 3.1 document", "content": { "application/json": {} } } }
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1 document",
+            "content": {
+              "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/candles": {
+      "get": {
+        "operationId": "getCandles",
+        "summary": "OHLC candles for a symbol, oldest first (for charts)",
+        "description": "Real symbols come from Twelve Data (1 credit, cached 30 s per symbol/interval/outputsize; daily bars share the daily cache). EVAL: symbols return the candles the engine built from /eval/ticks.",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "BTC/USD"
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1min",
+                "5min",
+                "1h",
+                "1day"
+              ],
+              "default": "1min"
+            }
+          },
+          {
+            "name": "outputsize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 300
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Candles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "symbol",
+                    "interval",
+                    "candles"
+                  ],
+                  "properties": {
+                    "symbol": {
+                      "type": "string"
+                    },
+                    "interval": {
+                      "type": "string"
+                    },
+                    "candles": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "time",
+                          "open",
+                          "high",
+                          "low",
+                          "close",
+                          "volume"
+                        ],
+                        "properties": {
+                          "time": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "open": {
+                            "type": "number"
+                          },
+                          "high": {
+                            "type": "number"
+                          },
+                          "low": {
+                            "type": "number"
+                          },
+                          "close": {
+                            "type": "number"
+                          },
+                          "volume": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "description": "No data for this symbol",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Twelve Data unavailable; retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
   "components": {
     "parameters": {
-      "UserID": { "name": "user_id", "in": "path", "required": true, "schema": { "type": "string", "minLength": 1, "maxLength": 128 } },
-      "RuleID": { "name": "rule_id", "in": "path", "required": true, "schema": { "type": "string" } }
+      "UserID": {
+        "name": "user_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "RuleID": {
+        "name": "rule_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
     },
     "responses": {
-      "BadRequest": { "description": "Invalid request; `error` says what to fix", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "NotFound": { "description": "No such rule for this user", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+      "BadRequest": {
+        "description": "Invalid request; `error` says what to fix",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "No such rule for this user",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
     },
     "schemas": {
       "Error": {
         "type": "object",
-        "required": ["error"],
-        "properties": { "error": { "type": "string" } },
-        "example": { "error": "symbols: must contain at least one symbol, e.g. [\"EUR/USD\"]" }
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        },
+        "example": {
+          "error": "symbols: must contain at least one symbol, e.g. [\"EUR/USD\"]"
+        }
       },
       "CreateRuleRequest": {
         "type": "object",
-        "required": ["symbols", "condition"],
+        "required": [
+          "symbols",
+          "condition"
+        ],
         "additionalProperties": false,
         "properties": {
-          "name": { "type": "string", "maxLength": 200, "description": "Defaults to \"<first symbol> rule\"" },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "Defaults to \"<first symbol> rule\""
+          },
           "symbols": {
             "type": "array",
             "minItems": 1,
             "maxItems": 5000,
-            "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
             "description": "Twelve Data symbols, uppercase (EUR/USD, BTC/USD, AAPL), or EVAL:<name> for symbols fed only through /eval/ticks. Duplicates are removed. The rule is evaluated per symbol."
           },
-          "condition": { "$ref": "#/components/schemas/Condition" }
+          "condition": {
+            "$ref": "#/components/schemas/Condition"
+          }
         }
       },
       "Rule": {
         "type": "object",
-        "required": ["rule_id", "name", "symbols", "condition"],
+        "required": [
+          "rule_id",
+          "name",
+          "symbols",
+          "condition"
+        ],
         "properties": {
-          "rule_id": { "type": "string" },
-          "name": { "type": "string" },
-          "symbols": { "type": "array", "items": { "type": "string" } },
-          "kind": { "type": "string", "description": "How the rule is evaluated, e.g. stream, daily, or news" },
-          "condition": { "$ref": "#/components/schemas/Condition" },
-          "created_at": { "type": "string", "format": "date-time" }
+          "rule_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "symbols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "kind": {
+            "type": "string",
+            "description": "How the rule is evaluated, e.g. stream, daily, or news"
+          },
+          "condition": {
+            "$ref": "#/components/schemas/Condition"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
         }
       },
       "RuleList": {
         "type": "object",
-        "required": ["rules"],
-        "properties": { "rules": { "type": "array", "items": { "$ref": "#/components/schemas/Rule" } } }
+        "required": [
+          "rules"
+        ],
+        "properties": {
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Rule"
+            }
+          }
+        }
       },
       "Alert": {
         "type": "object",
-        "required": ["alert_id", "rule_id", "symbol", "triggered_at", "detected_at", "values"],
+        "required": [
+          "alert_id",
+          "rule_id",
+          "symbol",
+          "triggered_at",
+          "detected_at",
+          "values"
+        ],
         "properties": {
-          "alert_id": { "type": "string" },
-          "rule_id": { "type": "string" },
-          "symbol": { "type": "string" },
-          "triggered_at": { "type": "string", "format": "date-time", "description": "Time of the tick or candle that fired the rule" },
-          "detected_at": { "type": "string", "format": "date-time", "description": "When the engine recorded the alert" },
-          "values": { "type": "object", "description": "Operand values at the moment of firing" }
+          "alert_id": {
+            "type": "string"
+          },
+          "rule_id": {
+            "type": "string"
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "triggered_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Time of the tick or candle that fired the rule"
+          },
+          "detected_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the engine recorded the alert"
+          },
+          "values": {
+            "type": "object",
+            "description": "Operand values at the moment of firing"
+          }
         }
       },
       "AlertList": {
         "type": "object",
-        "required": ["alerts"],
-        "properties": { "alerts": { "type": "array", "items": { "$ref": "#/components/schemas/Alert" } } }
+        "required": [
+          "alerts"
+        ],
+        "properties": {
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            }
+          }
+        }
       },
       "BacktestResult": {
         "type": "object",
-        "required": ["alerts"],
+        "required": [
+          "alerts"
+        ],
         "properties": {
           "alerts": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["symbol", "triggered_at", "values"],
+              "required": [
+                "symbol",
+                "triggered_at",
+                "values"
+              ],
               "properties": {
-                "symbol": { "type": "string" },
-                "triggered_at": { "type": "string", "format": "date", "description": "Date of the daily candle" },
-                "values": { "type": "object" }
+                "symbol": {
+                  "type": "string"
+                },
+                "triggered_at": {
+                  "type": "string",
+                  "format": "date",
+                  "description": "Date of the daily candle"
+                },
+                "values": {
+                  "type": "object"
+                }
               }
             }
           }
@@ -238,17 +648,31 @@
       },
       "EvalTicksRequest": {
         "type": "object",
-        "required": ["ticks"],
+        "required": [
+          "ticks"
+        ],
         "properties": {
           "ticks": {
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["symbol", "price", "timestamp"],
+              "required": [
+                "symbol",
+                "price",
+                "timestamp"
+              ],
               "properties": {
-                "symbol": { "type": "string", "pattern": "^EVAL:" },
-                "price": { "type": "number" },
-                "timestamp": { "type": "string", "format": "date-time" }
+                "symbol": {
+                  "type": "string",
+                  "pattern": "^EVAL:"
+                },
+                "price": {
+                  "type": "number"
+                },
+                "timestamp": {
+                  "type": "string",
+                  "format": "date-time"
+                }
               }
             }
           }
@@ -260,54 +684,133 @@
         "oneOf": [
           {
             "type": "object",
-            "required": ["all"],
-            "additionalProperties": false,
-            "properties": { "all": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/Condition" } } }
-          },
-          {
-            "type": "object",
-            "required": ["any"],
-            "additionalProperties": false,
-            "properties": { "any": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/Condition" } } }
-          },
-          {
-            "type": "object",
-            "required": ["left", "op", "right"],
+            "required": [
+              "all"
+            ],
             "additionalProperties": false,
             "properties": {
-              "left": { "$ref": "#/components/schemas/Condition/$defs/Operand" },
+              "all": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/Condition"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "any"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "any": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/Condition"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "left",
+              "op",
+              "right"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "left": {
+                "$ref": "#/components/schemas/Condition/$defs/Operand"
+              },
               "op": {
                 "type": "string",
-                "enum": ["gt", "gte", "lt", "lte", "crosses_above", "crosses_below"],
+                "enum": [
+                  "gt",
+                  "gte",
+                  "lt",
+                  "lte",
+                  "crosses_above",
+                  "crosses_below"
+                ],
                 "description": "crosses_above: previous left <= right and current left > right (crosses_below is the reverse)"
               },
-              "right": { "$ref": "#/components/schemas/Condition/$defs/Operand" }
+              "right": {
+                "$ref": "#/components/schemas/Condition/$defs/Operand"
+              }
             }
           }
         ],
         "$defs": {
           "Operand": {
             "oneOf": [
-              { "type": "object", "required": ["value"], "additionalProperties": false, "properties": { "value": { "type": "number" } } },
               {
                 "type": "object",
-                "required": ["price"],
+                "required": [
+                  "value"
+                ],
                 "additionalProperties": false,
-                "properties": { "price": { "type": "object", "maxProperties": 0 } },
+                "properties": {
+                  "value": {
+                    "type": "number"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "price"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "price": {
+                    "type": "object",
+                    "maxProperties": 0
+                  }
+                },
                 "description": "Stream: latest tick price. Daily rules: close of the latest daily candle."
               },
               {
                 "type": "object",
-                "required": ["indicator"],
+                "required": [
+                  "indicator"
+                ],
                 "additionalProperties": false,
                 "properties": {
                   "indicator": {
                     "type": "object",
-                    "required": ["name", "interval"],
+                    "required": [
+                      "name",
+                      "interval"
+                    ],
                     "properties": {
-                      "name": { "type": "string", "examples": ["sma", "ema", "rsi", "macd", "bbands", "roc"] },
-                      "interval": { "type": "string", "enum": ["1min", "5min", "1h", "1day"] },
-                      "time_period": { "type": "integer", "minimum": 1 }
+                      "name": {
+                        "type": "string",
+                        "examples": [
+                          "sma",
+                          "ema",
+                          "rsi",
+                          "macd",
+                          "bbands",
+                          "roc"
+                        ]
+                      },
+                      "interval": {
+                        "type": "string",
+                        "enum": [
+                          "1min",
+                          "5min",
+                          "1h",
+                          "1day"
+                        ]
+                      },
+                      "time_period": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
                     },
                     "additionalProperties": true
                   }
@@ -315,13 +818,17 @@
               },
               {
                 "type": "object",
-                "required": ["field"],
+                "required": [
+                  "field"
+                ],
                 "additionalProperties": false,
                 "properties": {
                   "field": {
                     "type": "string",
                     "description": "Fundamentals: <endpoint>.<path>, numbers are array indexes, e.g. statistics.valuations_metrics.trailing_pe or earnings.earnings.0.surprise_prc",
-                    "examples": ["statistics.valuations_metrics.trailing_pe"]
+                    "examples": [
+                      "statistics.valuations_metrics.trailing_pe"
+                    ]
                   }
                 }
               }

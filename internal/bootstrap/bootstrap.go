@@ -11,6 +11,7 @@ import (
 
 	"hackathon-backend/app/alert"
 	"hackathon-backend/app/backtest"
+	"hackathon-backend/app/chart"
 	"hackathon-backend/app/condition"
 	"hackathon-backend/app/daily"
 	"hackathon-backend/app/engine"
@@ -121,6 +122,7 @@ func Run(ctx context.Context, cfg Config) error {
 	alert.NewController(alertSvc, log).Register(router)
 	backtest.RegisterRoutes(router, btSvc)
 	engine.NewController(eng, log).Register(router)
+	chart.NewController(chart.NewService(md, st, nil), log).Register(router)
 	if httpx.ServeUI(router, cfg.UIDir) {
 		log.Info("serving UI", "dir", cfg.UIDir)
 	} else if cfg.UIDir != "" {

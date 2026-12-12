@@ -1,7 +1,19 @@
 # Rules and signals UI
 
-React app that shows a user's active rules and the signals (alerts) they fired. It only reads:
-`GET /users/{user_id}/rules` every 10 s and `GET /users/{user_id}/alerts?since=` every 2 s.
+React app for a trader's desk: the signals (alerts) their rules fired, their active rules, and a form to
+create and delete rules. It polls `GET /users/{user_id}/rules` every 10 s and `GET /users/{user_id}/alerts?since=`
+every 2 s; a rule created or deleted here shows at once, before the next poll.
+
+- **New rule** (button, or `N`): symbols as chips, price/indicator/number/fundamentals comparisons matched by
+  all or any, a live preview in words, and *Edit as JSON* for nested conditions (the JSON is then what's sent).
+  The engine's `400` reason is shown under the form as is.
+- **Delete** on a rule card asks inline, removes the rule at once and puts it back if the engine refuses.
+- **Charts**: click a symbol in a signal or a rule to open its candles (`GET /candles`) with this user's signals
+  as markers, the clicked one highlighted. Daily rules open on `1day`, others on `1min`. Candles refresh at most
+  every 30 s, matching the engine's cache, since each uncached load costs API credits. The view is in the URL
+  (`/?symbol=BTC%2FUSD&interval=1min&alert=…`), so reload and back/forward work; `Escape` returns to the desk.
+  Charts use TradingView's [Lightweight Charts](https://github.com/tradingview/lightweight-charts)
+  (Apache-2.0), with its attribution logo left on as its license asks.
 
 ```bash
 npm ci

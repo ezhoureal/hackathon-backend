@@ -14,9 +14,10 @@ interface Props {
   live: boolean;
   selectedRule: Rule | undefined;
   onClearRule: () => void;
+  onOpenSymbol: (signal: SeenSignal) => void;
 }
 
-export function SignalFeed({ signals, rules, filtered, live, selectedRule, onClearRule }: Props) {
+export function SignalFeed({ signals, rules, filtered, live, selectedRule, onClearRule, onOpenSymbol }: Props) {
   const [limit, setLimit] = useState(PAGE);
   return (
     <section aria-labelledby="signals-title" className="signals">
@@ -51,7 +52,7 @@ export function SignalFeed({ signals, rules, filtered, live, selectedRule, onCle
             </thead>
             <tbody>
               {signals.slice(0, limit).map((s) => (
-                <SignalRow key={s.alert_id} signal={s} rule={rules.get(s.rule_id)} />
+                <SignalRow key={s.alert_id} signal={s} rule={rules.get(s.rule_id)} onOpen={() => onOpenSymbol(s)} />
               ))}
             </tbody>
           </table>
@@ -66,7 +67,13 @@ export function SignalFeed({ signals, rules, filtered, live, selectedRule, onCle
   );
 }
 
-function SignalRow({ signal, rule }: { signal: SeenSignal; rule: Rule | undefined }) {
+interface RowProps {
+  signal: SeenSignal;
+  rule: Rule | undefined;
+  onOpen: () => void;
+}
+
+function SignalRow({ signal, rule, onOpen }: RowProps) {
   const isNew = Date.now() - signal.arrivedAt < HIGHLIGHT_MS;
   return (
     <tr className={isNew ? "new" : undefined}>
@@ -75,7 +82,11 @@ function SignalRow({ signal, rule }: { signal: SeenSignal; rule: Rule | undefine
           {firedAt(signal, rule)}
         </time>
       </td>
-      <th scope="row">{signal.symbol}</th>
+      <th scope="row">
+        <button type="button" className="symbol-link" title={`Open the ${signal.symbol} chart at this signal`} onClick={onOpen}>
+          {signal.symbol}
+        </button>
+      </th>
       <td className={rule ? undefined : "muted"}>{rule?.name ?? "Deleted rule"}</td>
       <td>
         <Values values={signal.values ?? {}} />

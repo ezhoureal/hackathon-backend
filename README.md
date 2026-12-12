@@ -26,9 +26,17 @@ Condition: `all` (AND), `any` (OR), or a comparison `left op right`, nested to a
 
 `field` works the same for any endpoint: `statistics`, `earnings`, `income_statement`, `balance_sheet` and so on. A number in the path is an array index, and `0` is the first element, which for reports is the latest one: `earnings.earnings.0.surprise_prc`, `income_statement.income_statement.1.sales`. A `field` is the current value, so in `backtest` it's the same for every day of the window. If the path doesn't exist for a symbol, for example `earnings` for an ETF, every comparison with it is false.
 
+An indicator with several lines picks one with `output`, the line's key in the API response `values`: `macd`, `macd_signal`, `macd_hist` for `macd`; `upper_band`, `middle_band`, `lower_band` for `bbands`. Without `output` the rule uses the first line: `macd` and `upper_band`. For an unknown `output` the engine returns `400` with a reason.
+
+```json
+{"indicator": {"name": "macd", "interval": "1day", "output": "macd_signal"}}
+```
+
 Operators: `gt`, `gte`, `lt`, `lte` compare current values. `crosses_above` and `crosses_below` are true only at the moment of crossing: on the previous tick or candle `left ≤ right`, on this one `left > right` (and the reverse). Indicators are computed on closed candles, `price` on the tick.
 
 Intervals we test: `1min`, `5min`, `1h` on the stream, `1day` in daily rules. Others are up to you. For an unsupported interval the engine returns `400` with a reason.
+
+A rule that mixes stream intervals with `1day` indicators or `field` is up to you: accept it with semantics you document, or return `400` with a reason. Evals don't cover it, but we look at it in review: a crash or a silently wrong result costs points.
 
 ```json
 {
@@ -70,7 +78,7 @@ We use `POST /eval/ticks` to check stream rules against a reference exactly, on 
 - Ticks for one symbol come in timestamp order. An out-of-order tick returns `400` with a reason.
 - Respond `200 {"accepted": N}` only after every tick in the request has been checked against rules and its alerts are saved, so we can read `/alerts` right away.
 - State for `EVAL:` symbols survives a restart like everything else.
-- We send `Authorization: Bearer <token>` with a token we give you in the morning. Without it, the endpoint returns `401`.
+- The endpoint is public: deploy it without authentication, we call it with no token or headers beyond `Content-Type: application/json`.
 
 Eval ticks don't replace the live stream: level 2 still needs prices from WebSocket.
 
@@ -86,7 +94,7 @@ Our checks parse exactly these shapes. Times are RFC 3339 in UTC, for example `2
 
 A request is all or nothing: on `400` no tick from it is applied.
 
-Any `400` or `401`:
+Any `400`:
 
 ```json
 {"error": "ticks[3]: EVAL:A timestamp 2026-12-12T15:00:00.100Z is before the previous tick"}

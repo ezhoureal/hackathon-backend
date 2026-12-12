@@ -7,7 +7,7 @@ export default defineConfig(({ mode }) => {
   const engine = loadEnv(mode, ".", "ENGINE_").ENGINE_URL ?? "http://localhost:8080";
   return {
     plugins: [react()],
-    server: { proxy: { "/users": engine } },
+    server: { proxy: { "/users": engine, "/candles": engine } },
     test: { environment: "jsdom", restoreMocks: true, unstubGlobals: true },
   };
 });
