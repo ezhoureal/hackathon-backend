@@ -62,13 +62,7 @@ func (e *Engine) onCorrection(s *symState, at, minute time.Time, price float64) 
 		c.Close, c.High, c.Low = price, max(c.High, price), min(c.Low, price)
 		e.out.candles = append(e.out.candles, candleRow(s.name, ser.iv, *c))
 		e.replay(s, ser)
-		for k := range ser.specs { // re-judge crossings against bar N-1 (see series.before)
-			if v, ok := ser.before[k]; ok {
-				s.prev.Indicators[k] = v
-			} else {
-				delete(s.prev.Indicators, k)
-			}
-		}
+		s.restoreBefore(ser)
 		changed = append(changed, iv)
 	}
 	if len(changed) > 0 {
@@ -166,6 +160,19 @@ func (e *Engine) step(s *symState, at time.Time, priceChanged bool, closed []mar
 	}
 }
 
+// restoreBefore puts bar N-1's indicator values back into prev after the newest closed bar N
+// was corrected, so the re-evaluation judges crosses_* as N-1 → corrected N, never as
+// uncorrected N → corrected N (see series.before). Every correction path must call it.
+func (s *symState) restoreBefore(ser *series) {
+	for k := range ser.specs {
+		if v, ok := ser.before[k]; ok {
+			s.prev.Indicators[k] = v
+		} else {
+			delete(s.prev.Indicators, k)
+		}
+	}
+}
+
 func (s *symState) rollIndicators(ser *series) {
 	if ser.before == nil {
 		ser.before = make(map[string]float64, len(ser.specs))
@@ -232,6 +239,7 @@ func (e *Engine) advance(s *symState, ser *series, at, minute time.Time, price f
 				c.Close, c.High, c.Low = price, max(c.High, price), min(c.Low, price)
 				e.out.candles = append(e.out.candles, candleRow(s.name, ser.iv, *c))
 				e.replay(s, ser)
+				s.restoreBefore(ser)
 				closed = true
 			}
 		}

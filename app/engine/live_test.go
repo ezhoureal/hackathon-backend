@@ -241,3 +241,40 @@ func TestCorrectionDoesNotFakeACrossing(t *testing.T) {
 		t.Fatalf("correction produced a fake crosses_below: %+v", got)
 	}
 }
+
+// A late live tick for the bucket the timer just closed corrects that candle; crossings are
+// then re-judged against bar N-1, exactly like an older-minute correction (series.before).
+func TestLateTickAfterTimerCloseDoesNotFakeACrossing(t *testing.T) {
+	h := newHarness(t)
+	fake := marketdatatest.NewClient()
+	fake.Series["BTC/USD|1min"] = warmBars(t0.Add(-30*mnt), 31, time.Minute) // closes ≈1.00..1.03
+	h.client = fake
+	h.clock.Set(t0.Add(10 * sec))
+	h.start()
+	h.mustAddRule("up", []string{"BTC/USD"}, `{"left": {"indicator": {"name": "sma", "interval": "1min", "time_period": 2}}, "op": "crosses_above", "right": {"value": 1.5}}`)
+	key := "sma(time_period=2)@1min"
+	waitFor(t, h, func() bool {
+		ok := false
+		h.do(func() { _, ok = h.eng.symbols["BTC/USD"].cur.Indicators[key] })
+		return ok
+	})
+	closeBar := func(end time.Duration) {
+		h.clock.Set(t0.Add(end + Grace))
+		h.do(func() { h.eng.onTimer() })
+		h.sync()
+	}
+	h.live(tk{"BTC/USD", 2.0, 20 * sec}) // 15:00 bar
+	closeBar(mnt)                        // sma ≈ 1.51: a real crossing above 1.5
+	if n := len(h.alertsFor("up")); n != 1 {
+		t.Fatalf("real crossing: %d alerts, want 1", n)
+	}
+	h.live(tk{"BTC/USD", 0.9, mnt + 10*sec}) // 15:01 bar
+	closeBar(2 * mnt)                        // sma = 1.45: below
+	h.live(tk{"BTC/USD", 2.2, mnt + 59*sec}) // late event for 15:01: sma = 2.1 (bar N-1 was 1.51 → no crossing)
+	if got := h.candles("BTC/USD", marketdata.Min1); got[len(got)-1].cls != 2.2 {
+		t.Fatalf("late tick did not correct the closed 15:01 candle: %v", got[len(got)-1])
+	}
+	if n := len(h.alertsFor("up")); n != 1 {
+		t.Fatalf("late tick produced a fake crosses_above: %d alerts, want 1", n)
+	}
+}
