@@ -197,6 +197,13 @@ func (e *Engine) evalBinding(b *binding, at time.Time) {
 	b.stamp = e.seq
 	s := b.sym
 	t := b.rule.cond.Eval(&s.prev, &s.cur, noFields{}, s.name)
+	if t == condition.Unknown && s.eval {
+		// EVAL symbols have no warm-up: an indicator without enough candles yet (or a crossing
+		// with no previous tick) is "not computable", which a reference evaluates as false
+		// (NaN comparisons). It resets the rule. Live symbols keep Unknown = no change, so a
+		// cold series after a restart never re-fires a rule that is still true.
+		t = condition.False
+	}
 	fire, next := condition.Edge(b.wasTrue, t)
 	if !fire && next == b.wasTrue {
 		return

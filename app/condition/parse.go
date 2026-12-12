@@ -119,6 +119,9 @@ func (p *parser) node(v any, path string, depth int) (node, error) {
 	if !ok {
 		return nil, invalid(path+".op", "unknown operator %s; supported: %s", quote(m["op"]), list(OperatorNames()))
 	}
+	if op.cross {
+		p.deps.cross = true
+	}
 	l, err := p.operand(m["left"], path+".left")
 	if err != nil {
 		return nil, err

@@ -27,8 +27,8 @@ func (w *window) at(i int) float64 {
 
 func (w *window) mean() float64 {
 	var s float64
-	for _, x := range w.buf[:w.n] {
-		s += x
+	for i := w.n - 1; i >= 0; i-- { // oldest first: ties with price decided like a plain sum
+		s += w.at(i)
 	}
 	return s / float64(w.n)
 }

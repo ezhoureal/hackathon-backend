@@ -121,6 +121,31 @@ func (e *Engine) onWarm(sym string, iv marketdata.Interval, gen uint64, started 
 	}
 	s.rollIndicators(ser)
 	e.step(s, ser.closedThrough.Add(ser.d), false, []marketdata.Interval{iv})
+	// The two rolls above leave bar N in before; a correction of bar N must be judged against
+	// bar N-1 (series.before), so recompute it from the merged history.
+	ser.before = valuesBefore(ser)
+}
+
+// valuesBefore returns ser's indicator values as of bar N-1 (the bar before the newest closed
+// one), replayed from history. Keys absent from the result are not ready at N-1.
+func valuesBefore(ser *series) map[string]float64 {
+	out := make(map[string]float64, len(ser.specs))
+	n := len(ser.hist)
+	if n < 2 {
+		return out
+	}
+	bank := indicator.NewBank()
+	bank.Load(closes(ser.hist[:n-1]), nil)
+	vals := map[string]float64{}
+	for _, r := range ser.specs {
+		_ = bank.Acquire(r.spec, vals) // local specs only reach the stream engine
+	}
+	for k := range ser.specs {
+		if v, ok := vals[k]; ok {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // rebuild replaces ser's bank with one replayed from its history (D7: never checkpoint

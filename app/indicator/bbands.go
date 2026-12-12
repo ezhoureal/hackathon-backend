@@ -19,7 +19,8 @@ func (c *bbands) Push(close float64) ([]float64, bool) {
 	}
 	m := c.w.mean()
 	var ss float64
-	for _, x := range c.w.buf {
+	for i := len(c.w.buf) - 1; i >= 0; i-- { // oldest first, like mean()
+		x := c.w.at(i)
 		ss += (x - m) * (x - m)
 	}
 	sigma := math.Sqrt(ss / float64(len(c.w.buf)))

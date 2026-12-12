@@ -39,6 +39,9 @@ type Deps struct {
 	Endpoints  []string              // first segments of Fields, e.g. "earnings"
 	Intervals  []marketdata.Interval // of Indicators
 	Mode       Mode
+	// Cross: some comparison is crosses_above/crosses_below. A crossing is true only at one
+	// tick, so the rule must be re-judged on the next tick even if no input changed.
+	Cross bool
 }
 
 // Daily reports whether the rule is evaluated by the daily scheduler (L2, L3).
@@ -79,6 +82,7 @@ func (d Deps) Remote() []IndicatorSpec {
 type depsBuilder struct {
 	news   bool
 	price  bool
+	cross  bool
 	specs  map[string]IndicatorSpec
 	fields map[string]bool
 }
@@ -91,7 +95,7 @@ func (b *depsBuilder) build() Deps {
 	if b.news {
 		return Deps{Mode: ModeNews, Endpoints: []string{"press_releases"}}
 	}
-	d := Deps{Price: b.price, Mode: ModeStream}
+	d := Deps{Price: b.price, Cross: b.cross, Mode: ModeStream}
 	ivs := map[marketdata.Interval]bool{}
 	for _, s := range b.specs {
 		d.Indicators = append(d.Indicators, s)

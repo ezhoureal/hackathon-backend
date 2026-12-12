@@ -1,9 +1,11 @@
 package daily
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"hackathon-backend/app/backtest"
@@ -24,11 +26,20 @@ type Config struct {
 	// RetryDelay after a failed pass; default 1m.
 	RetryDelay time.Duration
 	Parallel   int // concurrent symbol loads; default 8
-	Log        *slog.Logger
+	// ChunkSize is how many symbols are loaded and committed together; default 100 (about a
+	// minute of background credits), so alerts are saved as the pass goes.
+	ChunkSize int
+	Log       *slog.Logger
 }
 
 // Worker is the daily scheduler. Run it in one goroutine.
-type Worker struct{ cfg Config }
+type Worker struct {
+	cfg Config
+	// through is the date of the newest bar evaluated per binding. The next pass walks every
+	// bar after it, so a bar that was late at pass time (or a missed pass) is still evaluated.
+	// In memory: after a restart a binding resumes from its newest bar.
+	through map[Key]string
+}
 
 // New fills defaults and returns a worker.
 func New(cfg Config) *Worker {
@@ -44,13 +55,16 @@ func New(cfg Config) *Worker {
 	if cfg.RetryDelay == 0 {
 		cfg.RetryDelay = time.Minute
 	}
+	if cfg.ChunkSize <= 0 {
+		cfg.ChunkSize = 100
+	}
 	if cfg.Parallel == 0 {
 		cfg.Parallel = 8
 	}
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
 	}
-	return &Worker{cfg: cfg}
+	return &Worker{cfg: cfg, through: map[Key]string{}}
 }
 
 // NextRun is the first scheduled run of market m strictly after now: the close of a
@@ -108,95 +122,146 @@ type Summary struct {
 	Fired, Reset, Stale int // Stale: bindings skipped because the symbol's candles failed to load
 }
 
-// RunOnce runs one pass for market m: load the daily data of every symbol of m that a
-// daily rule uses, evaluate each binding on (prev, cur) = its last two closed bars, and
-// commit all firings and state changes at once. Unknown leaves a binding untouched.
+// RunOnce runs one pass for market m. Symbols are loaded and evaluated in chunks of
+// ChunkSize, the symbols with the most bindings first; each chunk's firings and state changes
+// are committed at once (one transaction) before the next chunk loads, so the first alerts
+// land within about a minute of the close instead of after the whole pass. Each binding
+// (rule, symbol) belongs to exactly one chunk. Unknown leaves a binding untouched.
 func (w *Worker) RunOnce(ctx context.Context, m backtest.Market) (Summary, error) {
 	sum := Summary{Market: m.Name}
 	rules, states, err := w.cfg.Rules.DailyRules(ctx)
 	if err != nil {
 		return sum, fmt.Errorf("list daily rules: %w", err)
 	}
+	w.forgetDeleted(rules)
 	needs := map[string]backtest.Need{}
-	for _, r := range rules {
+	bySym := map[string][]*Rule{}
+	for i := range rules {
+		r := &rules[i]
 		if !r.Deps.Daily() {
 			continue
 		}
 		for _, sym := range r.Symbols {
-			if backtest.MarketOf(sym).Name == m.Name {
-				n := needs[sym]
-				n.Add(r.Deps)
-				needs[sym] = n
+			if backtest.MarketOf(sym).Name != m.Name || slices.Contains(bySym[sym], r) {
+				continue
 			}
+			n := needs[sym]
+			n.Add(r.Deps)
+			needs[sym] = n
+			bySym[sym] = append(bySym[sym], r)
 		}
 	}
 	sum.Symbols = len(needs)
 	if len(needs) == 0 {
 		return sum, nil
 	}
-	data := backtest.LoadAll(ctx, w.cfg.Data, marketdata.Background, needs, w.cfg.Clock.Now(), w.cfg.Parallel)
-	if ctx.Err() != nil {
-		return sum, ctx.Err()
+	syms := make([]string, 0, len(needs))
+	for sym := range needs {
+		syms = append(syms, sym)
 	}
-	for sym, sd := range data {
+	slices.SortFunc(syms, func(a, b string) int { // most bindings first, then by name
+		if c := cmp.Compare(len(bySym[b]), len(bySym[a])); c != 0 {
+			return c
+		}
+		return cmp.Compare(a, b)
+	})
+
+	for chunk := range slices.Chunk(syms, w.cfg.ChunkSize) {
+		part := make(map[string]backtest.Need, len(chunk))
+		for _, sym := range chunk {
+			part[sym] = needs[sym]
+		}
+		data := backtest.LoadAll(ctx, w.cfg.Data, marketdata.Background, part, w.cfg.Clock.Now(), w.cfg.Parallel)
+		if ctx.Err() != nil {
+			return sum, ctx.Err()
+		}
+		if err := w.evalChunk(ctx, chunk, data, bySym, states, &sum); err != nil {
+			return sum, err
+		}
+	}
+	w.cfg.Log.Info("daily pass done", "market", sum.Market, "symbols", sum.Symbols, "bindings", sum.Bindings,
+		"fired", sum.Fired, "reset", sum.Reset, "stale", sum.Stale)
+	return sum, nil
+}
+
+// evalChunk evaluates every binding of the chunk's symbols, walking each binding over the bars
+// after the newest one it has seen, and commits the chunk.
+func (w *Worker) evalChunk(ctx context.Context, chunk []string, data map[string]*backtest.SymbolData,
+	bySym map[string][]*Rule, states map[Key]State, sum *Summary) error {
+	var ts []Transition
+	var as []Alert
+	through := map[Key]string{}
+	for _, sym := range chunk {
+		sd := data[sym]
 		if sd.Err != nil {
 			w.cfg.Log.Warn("daily data unavailable; bindings keep their state", "symbol", sym, "err", sd.Err)
 		}
 		for _, e := range sd.Partial {
 			w.cfg.Log.Warn("daily value unavailable; dependent comparisons are unknown", "symbol", sym, "err", e)
 		}
-	}
-
-	var ts []Transition
-	var as []Alert
-	for _, r := range rules {
-		if !r.Deps.Daily() {
-			continue
-		}
-		seen := map[string]bool{}
-		for _, sym := range r.Symbols {
-			sd, ok := data[sym]
-			if !ok || seen[sym] {
-				continue
-			}
-			seen[sym] = true
+		for _, r := range bySym[sym] {
 			sum.Bindings++
 			if sd.Err != nil || len(sd.Bars) == 0 {
 				sum.Stale++
 				continue
 			}
 			n := len(sd.Bars)
-			cur := &sd.Bars[n-1].Snap
-			var prev *condition.Snapshot
-			if n > 1 {
-				prev = &sd.Bars[n-2].Snap
-			}
-			date, err := time.Parse(backtest.DateLayout, sd.Bars[n-1].Date)
-			if err != nil {
-				return sum, err
-			}
 			key := Key{RuleID: r.ID, Symbol: sym}
-			st := states[key]
-			fire, next := condition.Edge(st.WasTrue, r.Cond.Eval(prev, cur, sd.Fields, sym))
-			switch {
-			case fire:
-				seq := st.FireSeq + 1
-				ts = append(ts, Transition{RuleID: r.ID, Symbol: sym, WasTrue: true, FireSeq: seq, At: date})
-				as = append(as, Alert{RuleID: r.ID, UserID: r.UserID, Symbol: sym, FireSeq: seq, TriggeredAt: date,
-					Values: r.Cond.Values(cur, sd.Fields, sym)})
-				sum.Fired++
-			case next != st.WasTrue:
-				ts = append(ts, Transition{RuleID: r.ID, Symbol: sym, WasTrue: next, FireSeq: st.FireSeq, At: date})
-				sum.Reset++
+			from := n - 1 // a binding seen for the first time is judged on its newest bar
+			if last, ok := w.through[key]; ok {
+				from = n
+				for i := n - 1; i >= 0 && sd.Bars[i].Date > last; i-- {
+					from = i
+				}
 			}
+			st := states[key]
+			for i := from; i < n; i++ {
+				cur := &sd.Bars[i].Snap
+				var prev *condition.Snapshot
+				if i > 0 {
+					prev = &sd.Bars[i-1].Snap
+				}
+				date, err := time.Parse(backtest.DateLayout, sd.Bars[i].Date)
+				if err != nil {
+					return err
+				}
+				fire, next := condition.Edge(st.WasTrue, r.Cond.Eval(prev, cur, sd.Fields, sym))
+				switch {
+				case fire:
+					st.FireSeq++
+					ts = append(ts, Transition{RuleID: r.ID, Symbol: sym, WasTrue: true, FireSeq: st.FireSeq, At: date})
+					as = append(as, Alert{RuleID: r.ID, UserID: r.UserID, Symbol: sym, FireSeq: st.FireSeq, TriggeredAt: date,
+						Values: r.Cond.Values(cur, sd.Fields, sym)})
+					sum.Fired++
+				case next != st.WasTrue:
+					ts = append(ts, Transition{RuleID: r.ID, Symbol: sym, WasTrue: next, FireSeq: st.FireSeq, At: date})
+					sum.Reset++
+				}
+				st.WasTrue = next
+			}
+			through[key] = sd.Bars[n-1].Date
 		}
 	}
 	if len(ts) > 0 {
 		if err := w.cfg.Sink.Commit(ctx, ts, as); err != nil {
-			return sum, fmt.Errorf("commit daily pass: %w", err)
+			return fmt.Errorf("commit daily pass: %w", err)
 		}
 	}
-	w.cfg.Log.Info("daily pass done", "market", sum.Market, "symbols", sum.Symbols, "bindings", sum.Bindings,
-		"fired", sum.Fired, "reset", sum.Reset, "stale", sum.Stale)
-	return sum, nil
+	for k, d := range through { // only after the commit: a failed chunk is re-walked on retry
+		w.through[k] = d
+	}
+	return nil
+}
+
+// forgetDeleted drops the evaluation marks of rules that no longer exist.
+func (w *Worker) forgetDeleted(rules []Rule) {
+	live := make(map[string]bool, len(rules))
+	for _, r := range rules {
+		live[r.ID] = true
+	}
+	for k := range w.through {
+		if !live[k.RuleID] {
+			delete(w.through, k)
+		}
+	}
 }

@@ -33,6 +33,7 @@ func (b *Bank) Acquire(spec Spec, out map[string]float64) error {
 	key := spec.CalcKey()
 	if e, ok := b.calcs[key]; ok {
 		e.refs++
+		e.write(out) // a released output of a shared calculator is known again at once
 		return nil
 	}
 	d, ok := defs[spec.Name]

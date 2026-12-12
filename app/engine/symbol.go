@@ -217,7 +217,9 @@ func (e *Engine) addRule(r *ruleEntry, state map[bindKey]bool, boot bool) error 
 		for _, spec := range r.deps.Indicators {
 			e.acquireSpec(s, e.seriesFor(s, spec.Interval, boot), spec)
 		}
-		if r.deps.Price || len(r.deps.Indicators) == 0 {
+		// Price rules change on every tick; crossing rules must be re-judged on the tick after
+		// a crossing (it is over by then), or another branch turning true later is lost.
+		if r.deps.Price || r.deps.Cross || len(r.deps.Indicators) == 0 {
 			s.onPrice = append(s.onPrice, b)
 		}
 		for _, iv := range r.deps.Intervals {
