@@ -18,7 +18,7 @@ func TestEvalTicksController(t *testing.T) {
 	h.start()
 	h.mustAddRule("r1", []string{"EVAL:A"}, crossAbove)
 	r := httpx.NewRouter(slog.New(slog.DiscardHandler))
-	NewController(h.eng, "secret", slog.New(slog.DiscardHandler)).Register(r)
+	NewController(h.eng, slog.New(slog.DiscardHandler)).Register(r)
 
 	post := func(auth, body string) (int, string) {
 		req := httptest.NewRequest(http.MethodPost, "/eval/ticks", strings.NewReader(body))
@@ -37,15 +37,14 @@ func TestEvalTicksController(t *testing.T) {
 		code             int
 		want             string
 	}{
-		{"no token", "", ok, 401, ""},
-		{"wrong token", "Bearer nope", ok, 401, ""},
-		{"bad json", "Bearer secret", `{"ticks": [`, 400, ""},
-		{"missing price", "Bearer secret", `{"ticks": [{"symbol": "EVAL:A", "timestamp": "2026-12-12T15:00:00Z"}]}`, 400, `{"error":"ticks[0].price: missing; give a number, e.g. 1.0849"}`},
-		{"bad timestamp", "Bearer secret", `{"ticks": [{"symbol": "EVAL:A", "price": 1, "timestamp": "yesterday"}]}`, 400, ""},
-		{"ok", "Bearer secret", ok, 200, `{"accepted":2}`},
-		{"out of order", "Bearer secret", `{"ticks": [{"symbol": "EVAL:A", "price": 1, "timestamp": "2026-12-12T15:00:00.100Z"}]}`, 400,
+		{"stray auth header is ignored", "Bearer nope", `{"ticks": []}`, 200, `{"accepted":0}`},
+		{"bad json", "", `{"ticks": [`, 400, ""},
+		{"missing price", "", `{"ticks": [{"symbol": "EVAL:A", "timestamp": "2026-12-12T15:00:00Z"}]}`, 400, `{"error":"ticks[0].price: missing; give a number, e.g. 1.0849"}`},
+		{"bad timestamp", "", `{"ticks": [{"symbol": "EVAL:A", "price": 1, "timestamp": "yesterday"}]}`, 400, ""},
+		{"ok", "", ok, 200, `{"accepted":2}`},
+		{"out of order", "", `{"ticks": [{"symbol": "EVAL:A", "price": 1, "timestamp": "2026-12-12T15:00:00.100Z"}]}`, 400,
 			`{"error":"ticks[0]: EVAL:A timestamp 2026-12-12T15:00:00.100Z is before the previous tick 2026-12-12T15:00:00.480Z"}`},
-		{"empty", "Bearer secret", `{"ticks": []}`, 200, `{"accepted":0}`},
+		{"empty", "", `{"ticks": []}`, 200, `{"accepted":0}`},
 	}
 	for _, c := range cases {
 		code, body := post(c.auth, c.body)

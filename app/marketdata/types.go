@@ -41,7 +41,14 @@ func (iv Interval) Duration() time.Duration {
 type Tick struct {
 	Symbol string
 	Price  float64
-	At     time.Time // exchange timestamp, UTC
+	// At is the moment of the price: the arrival time for live ticks (the WebSocket stamps
+	// events with their minute, not their moment), the given timestamp for /eval/ticks.
+	// It is the tick's triggered_at.
+	At time.Time
+	// Minute is the minute the feed says the price belongs to; it picks the candle. An event
+	// for a minute older than the newest one seen corrects that closed candle's close.
+	// Zero for /eval/ticks, where At picks the candle.
+	Minute time.Time
 }
 
 // Candle is one OHLCV bar. Intraday Start is in UTC; daily Start carries the

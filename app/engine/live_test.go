@@ -76,10 +76,10 @@ func TestLiveIndicatorWarmupNoDuplicate(t *testing.T) {
 	if got := h.candles("EUR/USD", marketdata.Min1); len(got) == 0 || got[len(got)-1].start != 0 || got[len(got)-1].cls != 1.05 {
 		t.Fatalf("15:00 bar not closed by the timer with the local close: %v", got[len(got)-1:])
 	}
-	// Late tick for the closed bucket: price updates, closed candle untouched.
+	// Late event for the bucket the timer just closed: it is that candle's final close.
 	h.live(tk{"EUR/USD", 1.07, 59 * sec})
-	if got := h.candles("EUR/USD", marketdata.Min1); got[len(got)-1].cls != 1.05 {
-		t.Fatalf("late tick changed a closed candle: %v", got[len(got)-1])
+	if got := h.candles("EUR/USD", marketdata.Min1); got[len(got)-1].cls != 1.07 {
+		t.Fatalf("late event did not correct the closed candle: %v", got[len(got)-1])
 	}
 
 	h.restart() // contiguous restore: warm at once; backfill (gate already open) merges again
@@ -160,5 +160,84 @@ func TestDailyRulesAreIgnored(t *testing.T) {
 	})
 	if len(h.stream.Refs) != 0 {
 		t.Fatalf("daily rule subscribed: %v", h.stream.Refs)
+	}
+}
+
+// An event stamped with an older feed minute corrects that closed candle's close and
+// replays its indicators; it is not a new latest price (organisers' Q&A).
+func TestLiveOlderMinuteCorrectsClosedCandle(t *testing.T) {
+	h := newHarness(t)
+	fake := marketdatatest.NewClient()
+	fake.Series["BTC/USD|1min"] = warmBars(t0.Add(-30*mnt), 31, time.Minute)
+	h.client = fake
+	h.clock.Set(t0.Add(10 * sec))
+	h.start()
+	h.mustAddRule("sma", []string{"BTC/USD"}, `{"left": {"indicator": {"name": "sma", "interval": "1min", "time_period": 2}}, "op": "gt", "right": {"value": 0}}`)
+	send := func(price float64, minute, at time.Duration) {
+		h.stream.Send(marketdata.Tick{Symbol: "BTC/USD", Price: price, Minute: t0.Add(minute), At: t0.Add(at)})
+		h.sync()
+	}
+	key := "sma(time_period=2)@1min"
+	waitFor(t, h, func() bool {
+		ok := false
+		h.do(func() { _, ok = h.eng.symbols["BTC/USD"].cur.Indicators[key] })
+		return ok
+	})
+	send(2.0, 0, 10*sec)      // 15:00 bucket
+	send(3.0, mnt, mnt+5*sec) // 15:01: closes 15:00 with close 2.0
+	waitFor(t, h, func() bool {
+		got := h.candles("BTC/USD", marketdata.Min1)
+		return len(got) > 0 && got[len(got)-1].start == 0
+	})
+	send(2.5, 0, mnt+6*sec) // correction for 15:00, arriving during 15:01
+	got := h.candles("BTC/USD", marketdata.Min1)
+	if last := got[len(got)-1]; last.start != 0 || last.cls != 2.5 {
+		t.Fatalf("15:00 candle not corrected: %+v", last)
+	}
+	var price, sma float64
+	h.do(func() {
+		s := h.eng.symbols["BTC/USD"]
+		price, sma = s.cur.Price, s.cur.Indicators[key]
+	})
+	if price != 3.0 {
+		t.Errorf("correction changed the latest price to %v, want 3.0", price)
+	}
+	// 14:59 close from the warm-up bars is 1.029; the corrected 15:00 close is 2.5.
+	if want := (1.029 + 2.5) / 2; sma < want-1e-9 || sma > want+1e-9 {
+		t.Errorf("sma after correction = %v, want %v", sma, want)
+	}
+}
+
+// A correction re-judges crossings against the bar before the corrected one: a corrected
+// close that stays on the same side of the threshold as bar N-1 is no crossing, even if it
+// moved the value back across the threshold relative to the uncorrected bar N.
+func TestCorrectionDoesNotFakeACrossing(t *testing.T) {
+	h := newHarness(t)
+	fake := marketdatatest.NewClient()
+	fake.Series["BTC/USD|1min"] = warmBars(t0.Add(-30*mnt), 31, time.Minute)
+	h.client = fake
+	h.clock.Set(t0.Add(10 * sec))
+	h.start()
+	h.mustAddRule("below", []string{"BTC/USD"}, `{"left": {"indicator": {"name": "sma", "interval": "1min", "time_period": 2}}, "op": "crosses_below", "right": {"value": 1.5}}`)
+	key := "sma(time_period=2)@1min"
+	waitFor(t, h, func() bool {
+		ok := false
+		h.do(func() { _, ok = h.eng.symbols["BTC/USD"].cur.Indicators[key] })
+		return ok
+	})
+	send := func(price float64, minute, at time.Duration) {
+		h.stream.Send(marketdata.Tick{Symbol: "BTC/USD", Price: price, Minute: t0.Add(minute), At: t0.Add(at)})
+		h.sync()
+	}
+	send(2.0, 0, 10*sec)      // 15:00
+	send(3.0, mnt, mnt+5*sec) // closes 15:00: sma ≈ 1.51 (above 1.5; bar N-1 sma ≈ 1.03)
+	waitFor(t, h, func() bool {
+		got := h.candles("BTC/USD", marketdata.Min1)
+		return len(got) > 0 && got[len(got)-1].start == 0
+	})
+	send(1.9, 0, mnt+6*sec) // corrected 15:00: sma ≈ 1.46, below 1.5 like bar N-1 → no crossing
+	h.sync()
+	if got := h.alertsFor("below"); len(got) != 0 {
+		t.Fatalf("correction produced a fake crosses_below: %+v", got)
 	}
 }

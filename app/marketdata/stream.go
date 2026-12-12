@@ -369,6 +369,11 @@ func (w *WSStream) handle(data []byte) {
 	switch ev.Event {
 	case "price":
 		t, err := parseTick(ev)
+		if err == nil {
+			// The feed's timestamp is the minute the price belongs to; the moment of the
+			// price is its arrival (organisers' Q&A). Both are kept.
+			t.Minute, t.At = t.At, w.cfg.Clock.Now().UTC()
+		}
 		if err != nil {
 			w.log.Debug("websocket: bad price event", "symbol", ev.Symbol, "err", err)
 			return

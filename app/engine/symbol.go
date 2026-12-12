@@ -36,6 +36,8 @@ type symState struct {
 	name     string
 	eval     bool
 	lastTick time.Time
+	// lastMinute is the newest feed minute seen (live only); an older one is a correction.
+	lastMinute time.Time
 	// prev/cur are the snapshots before and after the latest step (D5). Each step rolls exactly
 	// what it changed into prev, so crosses compare the state before a step with the state after.
 	prev, cur condition.Snapshot
@@ -60,6 +62,10 @@ type series struct {
 	warm          bool                // values are exposed in cur only when warm (D4)
 	gen           uint64              // guards stale warm-up results
 	attempts      int                 // failed warm-ups in a row
+	// before holds prev's indicator values from just before the last close rolled them,
+	// i.e. the bar before the newest closed one. A correction of the newest bar restores
+	// them into prev, so crosses_* compares bar N-1 with corrected bar N, not N with N.
+	before map[string]float64
 }
 
 type specRef struct {

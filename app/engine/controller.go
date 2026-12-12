@@ -22,20 +22,19 @@ const ticksHint = `{"ticks": [{"symbol": "EVAL:A", "price": 1.0849, "timestamp":
 
 // Controller serves POST /eval/ticks.
 type Controller struct {
-	eng   *Engine
-	token string
-	log   *slog.Logger
+	eng *Engine
+	log *slog.Logger
 }
 
-// NewController returns the /eval/ticks controller; token is the bearer token (empty → every
-// request gets 401).
-func NewController(eng *Engine, token string, log *slog.Logger) *Controller {
-	return &Controller{eng: eng, token: token, log: log}
+// NewController returns the /eval/ticks controller.
+func NewController(eng *Engine, log *slog.Logger) *Controller {
+	return &Controller{eng: eng, log: log}
 }
 
-// Register mounts POST /eval/ticks behind bearer auth.
+// Register mounts POST /eval/ticks. The endpoint is public: the graders call it without
+// any token (README, "Eval ticks").
 func (ctl *Controller) Register(r gin.IRouter) {
-	r.POST("/eval/ticks", httpx.BearerAuth(ctl.token), ctl.ticks)
+	r.POST("/eval/ticks", ctl.ticks)
 }
 
 type tickDTO struct {

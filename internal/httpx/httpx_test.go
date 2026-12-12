@@ -55,34 +55,6 @@ func TestRouterJSONErrors(t *testing.T) {
 	}
 }
 
-func TestBearerAuth(t *testing.T) {
-	for _, tc := range []struct {
-		name, token, header string
-		status              int
-	}{
-		{"ok", "s3cret", "Bearer s3cret", 200},
-		{"missing", "s3cret", "", 401},
-		{"wrong", "s3cret", "Bearer nope", 401},
-		{"no scheme", "s3cret", "s3cret", 401},
-		{"unset token fails closed", "", "Bearer ", 401},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := NewRouter(quiet)
-			r.POST("/eval/ticks", BearerAuth(tc.token), func(c *gin.Context) { c.JSON(200, gin.H{"accepted": 0}) })
-			w := do(r, "POST", "/eval/ticks", "{}", map[string]string{"Authorization": tc.header})
-			if w.Code != tc.status {
-				t.Fatalf("status = %d, want %d", w.Code, tc.status)
-			}
-			if tc.status == 401 {
-				errorOf(t, w)
-				if w.Header().Get("WWW-Authenticate") != "Bearer" {
-					t.Error("missing WWW-Authenticate")
-				}
-			}
-		})
-	}
-}
-
 func TestFormatTime(t *testing.T) {
 	for in, want := range map[time.Time]string{
 		time.Date(2026, 12, 12, 15, 0, 0, 480_000_000, time.UTC):          "2026-12-12T15:00:00.480Z",

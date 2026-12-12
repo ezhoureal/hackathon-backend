@@ -93,7 +93,7 @@ var defs = map[string]Def{
 	"bbands": {Name: "bbands",
 		Params:  []ParamDef{period(20, 2, 400), {Name: "sd", Default: 2, Min: 0.01, Max: 10}},
 		Fixed:   map[string]string{"series_type": "close", "ma_type": "SMA"},
-		Outputs: []string{"upper_band", "middle_band", "lower_band"}, Default: "middle_band",
+		Outputs: []string{"upper_band", "middle_band", "lower_band"}, Default: "upper_band",
 		New: func(p map[string]float64) Calculator { return newBBands(int(p["time_period"]), p["sd"]) }},
 }
 

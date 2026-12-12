@@ -82,7 +82,7 @@ func (e *Engine) applyEval(ticks []marketdata.Tick) (int, error) {
 	touched := make(map[string]*symState, len(last))
 	for _, t := range ticks {
 		s := e.symbol(t.Symbol)
-		e.onTick(s, t.At.UTC(), t.Price)
+		e.onTick(s, t.At.UTC(), t.At.UTC(), t.Price)
 		touched[s.name] = s
 	}
 	op, _ := e.out.take()

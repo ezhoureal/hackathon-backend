@@ -26,7 +26,6 @@ type Config struct {
 	Addr          string
 	DBPath        string
 	TwelveDataKey string
-	EvalToken     string
 	Logger        *slog.Logger
 }
 
@@ -120,7 +119,7 @@ func Run(ctx context.Context, cfg Config) error {
 	rule.NewController(ruleSvc, log).Register(router)
 	alert.NewController(alertSvc, log).Register(router)
 	backtest.RegisterRoutes(router, btSvc)
-	engine.NewController(eng, cfg.EvalToken, log).Register(router)
+	engine.NewController(eng, log).Register(router)
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,

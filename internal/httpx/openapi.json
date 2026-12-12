@@ -117,7 +117,6 @@
         "operationId": "evalTicks",
         "summary": "Feed ticks for EVAL: symbols",
         "description": "Ticks go through the same path as WebSocket ticks (candles, indicators, rules, alerts). All or nothing: on 400 no tick is applied. Ticks of one symbol must be in timestamp order. Responds after every alert is saved.",
-        "security": [{ "bearerAuth": [] }],
         "requestBody": {
           "required": true,
           "content": {
@@ -141,8 +140,7 @@
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "401": { "$ref": "#/components/responses/Unauthorized" }
+          "400": { "$ref": "#/components/responses/BadRequest" }
         }
       }
     },
@@ -155,16 +153,12 @@
     }
   },
   "components": {
-    "securitySchemes": {
-      "bearerAuth": { "type": "http", "scheme": "bearer" }
-    },
     "parameters": {
       "UserID": { "name": "user_id", "in": "path", "required": true, "schema": { "type": "string", "minLength": 1, "maxLength": 128 } },
       "RuleID": { "name": "rule_id", "in": "path", "required": true, "schema": { "type": "string" } }
     },
     "responses": {
       "BadRequest": { "description": "Invalid request; `error` says what to fix", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "Unauthorized": { "description": "Missing or invalid bearer token", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "NotFound": { "description": "No such rule for this user", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
     },
     "schemas": {

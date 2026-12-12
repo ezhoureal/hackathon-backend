@@ -124,10 +124,11 @@ func TestStreamSubscribeRefcountAndTicks(t *testing.T) {
 	srv.send(t, `{"event":"price","symbol":"XXX","timestamp":1765551600,"price":1}`) // not subscribed: dropped
 	srv.send(t, `{"event":"price","symbol":"BTC/USD","timestamp":"1765551601.250","price":"97000.5"}`)
 	got := []Tick{<-w.Ticks(), <-w.Ticks()}
-	if got[0] != (Tick{Symbol: "EUR/USD", Price: 1.0852, At: time.Unix(1765551600, 0).UTC()}) {
+	// The feed's timestamp is the price's minute (candle); At is the arrival moment.
+	if got[0].Symbol != "EUR/USD" || got[0].Price != 1.0852 || !got[0].Minute.Equal(time.Unix(1765551600, 0)) || got[0].At.IsZero() {
 		t.Fatalf("tick 0 = %+v", got[0])
 	}
-	if got[1].Symbol != "BTC/USD" || got[1].Price != 97000.5 || !got[1].At.Equal(time.Unix(1765551601, 250e6)) {
+	if got[1].Symbol != "BTC/USD" || got[1].Price != 97000.5 || !got[1].Minute.Equal(time.Unix(1765551601, 250e6)) {
 		t.Fatalf("tick 1 = %+v", got[1])
 	}
 

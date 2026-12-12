@@ -360,7 +360,7 @@ the **field names of TD's response** for that indicator.
 | `rsi` | `time_period` (14, 2–100) | — | P+1 bars |
 | `roc` | `time_period` (9, 1–400) | — | P+1 bars |
 | `macd` | `fast_period` (12, 2–100), `slow_period` (26, 2–100), `signal_period` (9, 1–50); fast < slow | `macd` (default), `macd_signal`, `macd_hist` | slow+signal−1 bars |
-| `bbands` | `time_period` (20, 2–400), `sd` (2, >0–10), `ma_type` (`"SMA"` only) | `upper_band`, `middle_band` (default), `lower_band` | P bars |
+| `bbands` | `time_period` (20, 2–400), `sd` (2, >0–10), `ma_type` (`"SMA"` only) | `upper_band` (default), `middle_band`, `lower_band` | P bars |
 
 Examples:
 
@@ -370,7 +370,7 @@ Examples:
 {"indicator": {"name": "roc", "interval": "1h", "time_period": 12}}
 ```
 
-Default output when omitted: `macd` → `macd`, `bbands` → `middle_band` (flagged §9). Integer
+Default output when omitted: `macd` → `macd`, `bbands` → `upper_band` (README: the first line). Integer
 params accept `14` and `14.0`, reject `14.5`. Normalization fills defaults before computing
 `Key()`, so `{"name":"rsi"}` and `{"name":"rsi","time_period":14}` share one calculator.
 Period caps keep lookback well under the 500-bar ring and keep recursive seeds converged (§4.3).

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"hackathon-backend/app/condition"
+	"hackathon-backend/app/indicator"
 	"hackathon-backend/app/marketdata"
 	"hackathon-backend/internal/store"
 )
@@ -29,16 +30,72 @@ func (e *Engine) onLiveTick(t marketdata.Tick) {
 		e.log.Warn("dropping live tick from the future", "symbol", t.Symbol, "at", at)
 		return
 	}
-	e.onTick(s, at, t.Price)
+	minute := t.Minute.UTC()
+	if minute.IsZero() {
+		minute = at
+	}
+	if minute.Before(s.lastMinute) {
+		e.onCorrection(s, at, minute, t.Price)
+		return
+	}
+	s.lastMinute = minute
+	e.onTick(s, at, minute, t.Price)
+}
+
+// onCorrection applies a late feed event: a price for a minute older than the newest one
+// seen is the final close of that minute's (already closed) candle, not a new latest price
+// (organisers' Q&A). The closed candle of every series whose newest closed bucket holds
+// that minute gets the new close, its indicators are replayed, and close-driven rules are
+// re-evaluated at the arrival time. Corrections to older candles are ignored.
+func (e *Engine) onCorrection(s *symState, at, minute time.Time, price float64) {
+	var buf [4]marketdata.Interval
+	changed := buf[:0]
+	for _, iv := range streamIntervals {
+		ser := s.series[iv]
+		if ser == nil || len(ser.hist) == 0 || !minute.Truncate(ser.d).Equal(ser.closedThrough) {
+			continue
+		}
+		c := &ser.hist[len(ser.hist)-1]
+		if !c.Start.Equal(ser.closedThrough) || c.Close == price {
+			continue
+		}
+		c.Close, c.High, c.Low = price, max(c.High, price), min(c.Low, price)
+		e.out.candles = append(e.out.candles, candleRow(s.name, ser.iv, *c))
+		e.replay(s, ser)
+		for k := range ser.specs { // re-judge crossings against bar N-1 (see series.before)
+			if v, ok := ser.before[k]; ok {
+				s.prev.Indicators[k] = v
+			} else {
+				delete(s.prev.Indicators, k)
+			}
+		}
+		changed = append(changed, iv)
+	}
+	if len(changed) > 0 {
+		e.step(s, at, false, changed)
+	}
+}
+
+// replay rebuilds ser's indicator bank from its history after a correction, keeping its
+// warm state (cold series stay hidden from cur, D4).
+func (e *Engine) replay(s *symState, ser *series) {
+	ser.bank = indicator.NewBank()
+	ser.bank.Load(closes(ser.hist), nil)
+	for _, r := range ser.specs {
+		if err := ser.bank.Acquire(r.spec, s.out(ser)); err != nil {
+			e.log.Error("acquire indicator", "symbol", s.name, "spec", r.spec.Key(), "err", err)
+		}
+	}
 }
 
 // onTick is THE tick path, shared by live and EVAL ticks: close candles whose bucket ended
 // ("first tick of a later bucket"), fold the tick, set the price, evaluate, roll prev ← cur.
-func (e *Engine) onTick(s *symState, at time.Time, price float64) {
+// minute picks the candle (the feed's minute for live ticks; at itself for EVAL ticks).
+func (e *Engine) onTick(s *symState, at, minute time.Time, price float64) {
 	var buf [4]marketdata.Interval
 	closed := buf[:0]
 	for _, iv := range streamIntervals {
-		if ser := s.series[iv]; ser != nil && e.advance(s, ser, at, price) {
+		if ser := s.series[iv]; ser != nil && e.advance(s, ser, at, minute, price) {
 			closed = append(closed, iv)
 		}
 	}
@@ -110,6 +167,15 @@ func (e *Engine) step(s *symState, at time.Time, priceChanged bool, closed []mar
 }
 
 func (s *symState) rollIndicators(ser *series) {
+	if ser.before == nil {
+		ser.before = make(map[string]float64, len(ser.specs))
+	}
+	clear(ser.before)
+	for k := range ser.specs {
+		if v, ok := s.prev.Indicators[k]; ok {
+			ser.before[k] = v
+		}
+	}
 	for k := range ser.specs {
 		if v, ok := s.cur.Indicators[k]; ok {
 			s.prev.Indicators[k] = v
@@ -143,8 +209,8 @@ func (e *Engine) evalBinding(b *binding, at time.Time) {
 
 // advance folds one tick into ser, closing the open candle first if the tick is in a later
 // bucket. Empty buckets produce no candle (L12). Returns whether a candle closed.
-func (e *Engine) advance(s *symState, ser *series, at time.Time, price float64) (closed bool) {
-	b := at.Truncate(ser.d) // absolute truncation: UTC-aligned for every divisor of 24 h
+func (e *Engine) advance(s *symState, ser *series, at, minute time.Time, price float64) (closed bool) {
+	b := minute.Truncate(ser.d) // absolute truncation: UTC-aligned for every divisor of 24 h
 	if ser.open != nil && b.After(ser.open.Start) {
 		e.closeOpen(s, ser)
 		closed = true
@@ -158,7 +224,17 @@ func (e *Engine) advance(s *symState, ser *series, at time.Time, price float64) 
 		o.High, o.Low, o.Close = max(o.High, price), min(o.Low, price), price
 		ser.openLast = at
 	default:
-		// Late live tick for a bucket the timer already closed: closed candles are immutable.
+		// Live tick of the newest minute whose candle the timer already closed (the bucket
+		// ended while the event was in flight): treat it like a correction of that close.
+		if len(ser.hist) > 0 && b.Equal(ser.closedThrough) {
+			c := &ser.hist[len(ser.hist)-1]
+			if c.Start.Equal(b) && c.Close != price {
+				c.Close, c.High, c.Low = price, max(c.High, price), min(c.Low, price)
+				e.out.candles = append(e.out.candles, candleRow(s.name, ser.iv, *c))
+				e.replay(s, ser)
+				closed = true
+			}
+		}
 	}
 	return closed
 }
