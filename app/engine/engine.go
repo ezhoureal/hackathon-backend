@@ -21,8 +21,11 @@ const (
 	Grace = 250 * time.Millisecond
 	// MaxBatchTicks caps one /eval/ticks request.
 	MaxBatchTicks = 20_000
-	// MaxEvalSymbols caps distinct EVAL: symbols held in memory (they are never dropped).
+	// MaxEvalSymbols caps EVAL: symbols held in memory. Unbound ones are evicted to disk (LRU)
+	// to make room, so only symbols with rules, or in one request, count against it.
 	MaxEvalSymbols = 1_000
+	// EvalIdle is how long an EVAL: symbol without rules stays in memory after its last use.
+	EvalIdle = 10 * time.Minute
 	// EvalPrefix marks symbols fed only by /eval/ticks.
 	EvalPrefix = "EVAL:"
 
@@ -45,10 +48,10 @@ type Writer interface {
 	SubmitWait(ctx context.Context, op store.WriteOp) error
 }
 
-// StateReader is the part of *store.Store read at boot.
+// StateReader is the part of *store.Store read at boot and when an EVAL: symbol is restored.
 type StateReader interface {
 	LoadRuleStates(ctx context.Context) ([]store.RuleState, error)
-	LoadEvalStates(ctx context.Context) ([]store.EvalSymbolState, error)
+	EvalState(ctx context.Context, symbol string) (store.EvalSymbolState, bool, error)
 	Candles(ctx context.Context, symbol, interval string, limit int) ([]store.CandleRow, error)
 }
 
@@ -135,6 +138,7 @@ func (e *Engine) Run(ctx context.Context) error {
 			f()
 		case <-timer.C:
 			e.onTimer()
+			e.evictIdle(e.now())
 			timer.Reset(e.untilNextClose())
 		}
 		e.flush()

@@ -36,6 +36,8 @@ type symState struct {
 	name     string
 	eval     bool
 	lastTick time.Time
+	// lastUsed is the wall-clock time of the last tick request or binding change (eviction).
+	lastUsed time.Time
 	// lastMinute is the newest feed minute seen (live only); an older one is a correction.
 	lastMinute time.Time
 	// prev/cur are the snapshots before and after the latest step (D5). Each step rolls exactly
@@ -95,19 +97,26 @@ func newRuleEntry(r rule.Rule) (*ruleEntry, error) {
 	return &ruleEntry{id: r.ID, userID: r.UserID, symbols: syms, cond: cond, deps: deps}, nil
 }
 
-// symbol returns the state of name, creating it. EVAL symbols get every stream interval at once
-// so a rule added later sees candles from all ticks already sent.
+// symbol returns the in-memory state of name, creating it. EVAL symbols must go through
+// evalSymbol first so persisted state is restored rather than replaced.
 func (e *Engine) symbol(name string) *symState {
 	if s := e.symbols[name]; s != nil {
 		return s
 	}
+	return e.newSymbol(name)
+}
+
+// newSymbol registers a fresh state. EVAL symbols get every stream interval at once so a rule
+// added later sees candles from all ticks already sent.
+func (e *Engine) newSymbol(name string) *symState {
 	s := &symState{
-		name:    name,
-		eval:    isEval(name),
-		prev:    condition.Snapshot{Indicators: map[string]float64{}},
-		cur:     condition.Snapshot{Indicators: map[string]float64{}},
-		series:  map[marketdata.Interval]*series{},
-		onClose: map[marketdata.Interval][]*binding{},
+		name:     name,
+		eval:     isEval(name),
+		lastUsed: e.now(),
+		prev:     condition.Snapshot{Indicators: map[string]float64{}},
+		cur:      condition.Snapshot{Indicators: map[string]float64{}},
+		series:   map[marketdata.Interval]*series{},
+		onClose:  map[marketdata.Interval][]*binding{},
 	}
 	e.symbols[name] = s
 	if s.eval {
@@ -117,6 +126,45 @@ func (e *Engine) symbol(name string) *symState {
 		}
 	}
 	return s
+}
+
+// dropSymbol forgets s. For an EVAL symbol everything is already on disk (applyEval commits
+// before replying), so evalSymbol can bring it back exactly.
+func (e *Engine) dropSymbol(s *symState) {
+	delete(e.symbols, s.name)
+	if s.eval {
+		e.nEval--
+	}
+}
+
+// evictIdle drops EVAL symbols no rule uses and no tick touched for EvalIdle (D: memory holds
+// only what a rule or a recent request needs; the rest lives in SQLite). Live symbols need no
+// sweep: removeRule drops them with their last binding.
+func (e *Engine) evictIdle(now time.Time) {
+	for _, s := range e.symbols {
+		if s.eval && s.nBind == 0 && now.Sub(s.lastUsed) >= EvalIdle {
+			e.dropSymbol(s)
+		}
+	}
+}
+
+// makeRoom evicts unbound EVAL symbols, least recently used first, until n more fit under
+// MaxEvalSymbols. keep protects the symbols of the request being served.
+func (e *Engine) makeRoom(n int, keep func(string) bool) {
+	over := e.nEval + n - MaxEvalSymbols
+	if over <= 0 {
+		return
+	}
+	var idle []*symState
+	for _, s := range e.symbols {
+		if s.eval && s.nBind == 0 && !keep(s.name) {
+			idle = append(idle, s)
+		}
+	}
+	slices.SortFunc(idle, func(a, b *symState) int { return a.lastUsed.Compare(b.lastUsed) })
+	for _, s := range idle[:min(over, len(idle))] {
+		e.dropSymbol(s)
+	}
 }
 
 // seriesFor returns s's series for iv, creating it. A new live series starts cold and, outside
@@ -187,11 +235,18 @@ func (e *Engine) addRule(r *ruleEntry, state map[bindKey]bool, boot bool) error 
 	}
 	newEval := 0
 	for _, sym := range r.symbols {
-		if e.symbols[sym] != nil {
+		if isEval(sym) {
+			s, err := e.evalSymbol(sym)
+			if err != nil {
+				undo()
+				return err
+			}
+			if s == nil {
+				newEval++
+			}
 			continue
 		}
-		if isEval(sym) {
-			newEval++
+		if e.symbols[sym] != nil {
 			continue
 		}
 		if boot || e.d.Stream == nil {
@@ -206,9 +261,10 @@ func (e *Engine) addRule(r *ruleEntry, state map[bindKey]bool, boot bool) error 
 		}
 		acquired = append(acquired, sym)
 	}
+	e.makeRoom(newEval, func(name string) bool { return slices.Contains(r.symbols, name) })
 	if e.nEval+newEval > MaxEvalSymbols {
 		undo()
-		return rule.Reject(fmt.Sprintf("symbols: at most %d distinct EVAL: symbols are supported; reuse existing EVAL: symbols", MaxEvalSymbols))
+		return rule.Reject(fmt.Sprintf("symbols: at most %d EVAL: symbols can have rules at once; delete rules on other EVAL: symbols first", MaxEvalSymbols))
 	}
 
 	for _, sym := range r.symbols {
@@ -259,11 +315,15 @@ func (e *Engine) removeRule(id string) {
 				delete(s.series, spec.Interval)
 			}
 		}
-		if s.nBind--; s.nBind == 0 && !s.eval {
-			if e.d.Stream != nil {
-				e.d.Stream.Release(s.name)
+		if s.nBind--; s.nBind == 0 {
+			if s.eval {
+				s.lastUsed = e.now() // evictable after EvalIdle
+			} else {
+				if e.d.Stream != nil {
+					e.d.Stream.Release(s.name)
+				}
+				e.dropSymbol(s)
 			}
-			delete(e.symbols, s.name)
 		}
 	}
 }

@@ -7,13 +7,15 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"hackathon-backend/app/marketdata"
 )
 
-// load is the restart sequence (05 §10), run by Run before the loop: rules + was_true, EVAL
-// state, persisted closed candles replayed into the banks. Live prices are not persisted, so a
-// live symbol's prev is Unknown until a fresh tick (D5); EVAL symbols resume with prev == cur.
+// load is the restart sequence (05 §10), run by Run before the loop: rules + was_true, then
+// persisted closed candles replayed into the banks. EVAL: symbols are restored from disk on
+// demand (restoreEval): at boot only those a rule uses, the rest when a tick arrives. Live
+// prices are not persisted, so a live symbol's prev is Unknown until a fresh tick (D5).
 func (e *Engine) load(ctx context.Context) error {
 	rules, err := e.d.Rules.All(ctx)
 	if err != nil {
@@ -41,64 +43,89 @@ func (e *Engine) load(ctx context.Context) error {
 		}
 	}
 
-	evals, err := e.d.State.LoadEvalStates(ctx)
-	if err != nil {
-		return fmt.Errorf("load eval state: %w", err)
-	}
-	for _, es := range evals {
-		if !isEval(es.Symbol) || (e.symbols[es.Symbol] == nil && e.nEval >= MaxEvalSymbols) {
-			continue
-		}
-		s := e.symbol(es.Symbol)
-		s.lastTick = es.LastTickAt
-		if !es.LastTickAt.IsZero() {
-			s.cur.Price, s.cur.HasPrice = es.LastPrice, true
-		}
-		var m map[marketdata.Interval]evalSeries
-		if err := json.Unmarshal(es.OpenCandles, &m); err != nil {
-			e.log.Error("bad eval state; open candles dropped", "symbol", es.Symbol, "err", err)
-		}
-		for iv, sj := range m {
-			if iv.Duration() <= 0 {
-				continue
-			}
-			ser := e.seriesFor(s, iv, true)
-			ser.closedThrough = sj.ClosedThrough
-			if o := sj.Open; o != nil {
-				ser.open = &marketdata.Candle{Start: o.Start, Open: o.Open, High: o.High, Low: o.Low, Close: o.Close}
-				ser.openLast = o.LastTick
-			}
-		}
-	}
-
 	now := e.now()
 	for _, s := range e.symbols {
-		for iv, ser := range s.series {
-			rows, err := e.d.State.Candles(ctx, s.name, string(iv), histDepth)
-			if err != nil {
-				return fmt.Errorf("load candles %s %s: %w", s.name, iv, err)
-			}
-			ser.hist = ser.hist[:0]
-			for _, r := range rows {
-				ser.hist = append(ser.hist, marketdata.Candle{Start: r.Start, Open: r.Open, High: r.High, Low: r.Low, Close: r.Close, Volume: r.Volume})
-			}
-			if n := len(ser.hist); n > 0 && ser.hist[n-1].Start.After(ser.closedThrough) {
-				ser.closedThrough = ser.hist[n-1].Start
-			}
-			// Live: warm at once only on a contiguous restore (newest closed bar is the bucket just
-			// before the current one); otherwise Unknown until the backfill merges (L10, 05 C7).
-			if !s.eval {
-				n := len(ser.hist)
-				ser.warm = n > 0 && ser.hist[n-1].Start.Add(ser.d).Equal(now.Truncate(ser.d))
-			}
-			ser.bank.Load(closes(ser.hist), s.out(ser))
+		if s.eval {
+			continue // restored with its candles by restoreEval
 		}
-		// Replayed indicators are "as of the last close" for the next step's prev; only EVAL
-		// symbols have a persisted price.
+		for _, ser := range s.series {
+			if err := e.loadHist(ctx, s, ser, now); err != nil {
+				return err
+			}
+		}
 		s.prev.Price, s.prev.HasPrice = s.cur.Price, s.cur.HasPrice
 		s.prev.Indicators = maps.Clone(s.cur.Indicators)
 	}
 	return nil
+}
+
+// loadHist replays ser's persisted closed candles into its history and bank.
+func (e *Engine) loadHist(ctx context.Context, s *symState, ser *series, now time.Time) error {
+	rows, err := e.d.State.Candles(ctx, s.name, string(ser.iv), histDepth)
+	if err != nil {
+		return fmt.Errorf("load candles %s %s: %w", s.name, ser.iv, err)
+	}
+	ser.hist = ser.hist[:0]
+	for _, r := range rows {
+		ser.hist = append(ser.hist, marketdata.Candle{Start: r.Start, Open: r.Open, High: r.High, Low: r.Low, Close: r.Close, Volume: r.Volume})
+	}
+	if n := len(ser.hist); n > 0 && ser.hist[n-1].Start.After(ser.closedThrough) {
+		ser.closedThrough = ser.hist[n-1].Start
+	}
+	// Live: warm at once only on a contiguous restore (newest closed bar is the bucket just
+	// before the current one); otherwise Unknown until the backfill merges (L10, 05 C7).
+	if !s.eval {
+		n := len(ser.hist)
+		ser.warm = n > 0 && ser.hist[n-1].Start.Add(ser.d).Equal(now.Truncate(ser.d))
+	}
+	ser.bank.Load(closes(ser.hist), s.out(ser))
+	return nil
+}
+
+// evalSymbol returns the EVAL: symbol name from memory, or restores it from disk (after a
+// restart or an eviction). nil, nil: the symbol has never received a tick.
+func (e *Engine) evalSymbol(name string) (*symState, error) {
+	if s := e.symbols[name]; s != nil {
+		return s, nil
+	}
+	es, ok, err := e.d.State.EvalState(e.ctx, name)
+	if err != nil {
+		return nil, fmt.Errorf("load eval state %s: %w", name, err)
+	}
+	if !ok {
+		return nil, nil
+	}
+	var m map[marketdata.Interval]evalSeries
+	if err := json.Unmarshal(es.OpenCandles, &m); err != nil {
+		e.log.Error("bad eval state; open candles dropped", "symbol", name, "err", err)
+	}
+	s := e.newSymbol(name)
+	s.lastTick = es.LastTickAt
+	if !es.LastTickAt.IsZero() {
+		s.cur.Price, s.cur.HasPrice = es.LastPrice, true
+	}
+	for iv, sj := range m {
+		ser := s.series[iv]
+		if ser == nil {
+			continue
+		}
+		ser.closedThrough = sj.ClosedThrough
+		if o := sj.Open; o != nil {
+			ser.open = &marketdata.Candle{Start: o.Start, Open: o.Open, High: o.High, Low: o.Low, Close: o.Close}
+			ser.openLast = o.LastTick
+		}
+	}
+	now := e.now()
+	for _, ser := range s.series {
+		if err := e.loadHist(e.ctx, s, ser, now); err != nil {
+			e.dropSymbol(s)
+			return nil, err
+		}
+	}
+	// Persisted after every step, so the state before the next tick has prev == cur (D5).
+	s.prev.Price, s.prev.HasPrice = s.cur.Price, s.cur.HasPrice
+	s.prev.Indicators = maps.Clone(s.cur.Indicators)
+	return s, nil
 }
 
 // start runs once after load, before the loop: subscribe every live symbol, then queue warm-up /

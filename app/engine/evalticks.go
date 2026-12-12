@@ -62,7 +62,11 @@ func (e *Engine) applyEval(ticks []marketdata.Tick) (int, error) {
 		at := t.At.UTC()
 		prev, seen := last[t.Symbol]
 		if !seen {
-			if s := e.symbols[t.Symbol]; s != nil {
+			s, err := e.evalSymbol(t.Symbol) // evicted or not yet loaded since boot
+			if err != nil {
+				return 0, err
+			}
+			if s != nil {
 				prev = s.lastTick
 			} else {
 				newSyms++
@@ -74,8 +78,9 @@ func (e *Engine) applyEval(ticks []marketdata.Tick) (int, error) {
 		}
 		last[t.Symbol] = at
 	}
+	e.makeRoom(newSyms, func(name string) bool { _, ok := last[name]; return ok })
 	if e.nEval+newSyms > MaxEvalSymbols {
-		return 0, invalidTicks("ticks: at most %d distinct EVAL: symbols are supported; this request would make %d",
+		return 0, invalidTicks("ticks: at most %d EVAL: symbols with rules or in one request are supported; this request would make %d",
 			MaxEvalSymbols, e.nEval+newSyms)
 	}
 
@@ -84,6 +89,10 @@ func (e *Engine) applyEval(ticks []marketdata.Tick) (int, error) {
 		s := e.symbol(t.Symbol)
 		e.onTick(s, t.At.UTC(), t.At.UTC(), t.Price)
 		touched[s.name] = s
+	}
+	now := e.now()
+	for _, s := range touched {
+		s.lastUsed = now
 	}
 	op, _ := e.out.take()
 	for _, s := range touched {
