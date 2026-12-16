@@ -4,7 +4,7 @@ A Go alert engine for traders. Each user describes market events as rules, the e
 stream and daily data, and it notifies every user exactly once per event. One process serves the API, the
 trader UI and the `/eval/ticks` endpoint. The task statement is in [docs/task.md](docs/task.md).
 
-- **Public URL:** https://TODO-public-url
+- **Public URL:** https://16-192-218-24.sslip.io/
 - **Machine-readable API:** `GET /openapi.json` (OpenAPI 3.1, rule schema included)
 - **UI:** `GET /` on the same host
 
@@ -99,8 +99,8 @@ number. Live candles close on wall-clock boundaries (with a 250 ms grace for lat
 still close on time; `EVAL:` candles close when the first tick of the next interval arrives, as the task
 asks. `/eval/ticks` goes through exactly the same code as WebSocket ticks.
 
-Memory is bounded: at most 1,500 live symbols (the WebSocket plan cap; a rule beyond it gets `400`), 500
-candles per series, and 1,000 `EVAL:` symbols with rules in memory. An `EVAL:` symbol with no rules is evicted
+Memory is bounded: at most 1,500 live symbols (the WebSocket plan cap; a rule beyond it gets `400`), under 1,000
+candles per series (trimmed back to 500), and 1,000 `EVAL:` symbols with rules in memory. An `EVAL:` symbol with no rules is evicted
 to disk after 10 idle minutes, or earlier when room is needed, and restored exactly on its next use.
 
 ## How duplicate alerts are prevented
